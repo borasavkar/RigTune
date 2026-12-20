@@ -7,7 +7,7 @@
 // change: değiştirilmeli · ok: zaten öyle · unknown: okunamadı · na: karşılaştırma yok (bilgi satırı).
 const { FS, fgPlan, capPlan, capOk } = require('./common');
 const { translator } = require('../../locales');
-const { profileFor, gmdbFor } = require('../detect/amd-settings');
+const { profileFor, gmdbFor, boostFor } = require('../detect/amd-settings');
 
 // Şu an geçerli ayarlar: oyunun Adrenalin'de kendi profili varsa o, yoksa genel ayarlar. Profilli oyunda RSR ve
 // (profilinde kaydı yoksa) AFMF, Adrenalin'in oyun listesinden (gmdb.blb) okunur.
@@ -17,7 +17,8 @@ function currentOf(c, g) {
   const gm = gmdbFor(c.amd, { dir: g.dir, appid: g.appid, pkg: g.pkg, version: g.version, name: g.dbName || g.n });
   const s = prof ? { ...prof.s } : c.amd.global || {};
   if (prof && gm) { s.rsr = gm.rsr; if (s.afmf === undefined) s.afmf = gm.afmf; }
-  return { scope: prof ? 'game' : 'global', s, global: c.amd.global || {}, gm };
+  const boost = boostFor(c.amd, { bound: (prof && prof.exe) || (gm && gm.exePath), exes: g.exes && g.exes.length ? g.exes : [g.exe], steamId: g.steamId });
+  return { scope: prof ? 'game' : 'global', s, global: c.amd.global || {}, gm, boost };
 }
 
 function amd(g, c, L, need) {
@@ -81,7 +82,8 @@ function amd(g, c, L, need) {
   const chillOn = g.t === 'haf' && c.vrr && !g.al;
   if (chillOn) add('antiLag', off, 'off', t('amd.antiLag.chill'), false);
   else add('antiLag', g.al ? t('amd.antiLag.al2V') : on, 'on', g.al ? t('amd.antiLag.al2') : rk ? t('amd.antiLag.rk') : t('amd.antiLag.other'), true);
-  add('boost', off, 'off', t('amd.boost'), false);
+  // Sürücünün Boost listesinde olmayan oyunda Adrenalin bu satırı göstermez; olmayan ayar önerilmez.
+  if (!cur0 || cur0.boost !== false) add('boost', off, 'off', t('amd.boost'), false);
 
   // Kare üretimi
   const gameFG = g.fg ? t('eng.fgFsr') : null;

@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, shell, clipboard, screen, powerMonitor, Notification, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { pathToFileURL } = require('url');
 const { Analyzer } = require('../core');
 const { migrateDataDir } = require('../core/util');
@@ -52,6 +53,7 @@ function createWindow(show) {
     },
   });
   win.loadURL('oar://app/index.html');
+  win.webContents.on('did-finish-load', () => send('quiet', quiet));
   win.once('ready-to-show', () => { if (show) win.show(); });
   win.on('close', (e) => {
     if (!quitting && analyzer.settings.closeToTray && tray) { e.preventDefault(); win.hide(); }
@@ -100,10 +102,28 @@ function buildTray() {
 
 function send(ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch, data); }
 
+// Sessiz mod: kütüphanedeki bir oyun açıkken RigTune kaynak harcamaz. Tarama, ekran ve dosya izleme, tasklist ve arayüz
+// animasyonu durur; uygulamanın süreçleri en düşük önceliğe alınır. Yalnızca oyunun süreci 5 sn'de bir yeni süreç
+// başlatmadan yoklanır. Bu sırada istenen tarama oyun kapanınca yapılır.
+let quiet = false, pendingScan = null;
+function setQuiet(on) {
+  if (on === quiet) return;
+  quiet = on;
+  analyzer.setPaused(on);
+  if (process.env.OAR_DEBUG) console.log('[sessiz]', new Date().toISOString(), on ? 'açık' : 'kapalı', pendingScan || '');
+  if (on) unwatchAmd(); else { watchAmd(); refreshAmdSoon(); setTimeout(notifyPlay, 40000); }
+  const p = os.constants.priority;
+  for (const m of app.getAppMetrics()) { try { os.setPriority(m.pid, on ? p.PRIORITY_LOW : p.PRIORITY_NORMAL); } catch { /* süreç kapanmış */ } }
+  send('quiet', on);
+  schedule();
+  if (!on && pendingScan) { const r = pendingScan; pendingScan = null; debouncedScan(r); }
+}
+
 function schedule() {
   clearInterval(timer); clearInterval(displayPoll);
+  if (quiet && !analyzer.settings.watch) return setQuiet(false);
   watchGames();
-  if (!analyzer.settings.watch) return;
+  if (quiet || !analyzer.settings.watch) return;
   const min = Math.max(5, +analyzer.settings.intervalMin || 15);
   timer = setInterval(() => analyzer.scan('periodic').catch(() => {}), min * 60000);
   // Yenileme hızı değişikliği her zaman ekran olayı üretmez; ekran listesini kısa aralıkla karşılaştırırız.
@@ -122,9 +142,10 @@ function displaySig() {
 
 let debounce = null;
 function debouncedScan(reason) {
+  if (quiet) { pendingScan = reason; return; }
   if (process.env.OAR_DEBUG) console.log('[izleme]', new Date().toISOString(), reason, displaySig());
   clearTimeout(debounce);
-  debounce = setTimeout(() => analyzer.scan(reason).catch(() => {}), 3000);
+  debounce = setTimeout(() => { if (quiet) pendingScan = reason; else analyzer.scan(reason).catch(() => {}); }, 3000);
 }
 
 // Adrenalin'de ayar değişince öneriler yeniden karşılaştırılır: ayar dosyaları izlenir, pencereye dönünce de okunur.
@@ -135,33 +156,44 @@ function watchAmd() {
   if (process.platform !== 'win32') return;
   const { files } = require('../core/detect/amd-settings');
   const f = files();
-  for (const p of [f.apl, f.gex]) fs.watchFile(p, { interval: 2000 }, (cur, prev) => { if (cur.mtimeMs !== prev.mtimeMs) refreshAmdSoon(); });
+  unwatchAmd();
+  for (const p of [f.apl, f.gex]) { amdWatched.push(p); fs.watchFile(p, { interval: 2000 }, (cur, prev) => { if (cur.mtimeMs !== prev.mtimeMs) refreshAmdSoon(); }); }
 }
+const amdWatched = [];
+function unwatchAmd() { for (const p of amdWatched.splice(0)) fs.unwatchFile(p); }
 
-// Oyun açılınca ve kapanınca oyunun kendi ayar dosyası yeniden okunur (Analyzer.checkRunning); oyun açıkken ayar dosyası da
-// izlenir ki oyunda kaydedilen değişiklik hemen görünsün. Süreç listesi 8 sn'de bir alınır (tasklist, yalnızca Windows).
+// Oyun açılınca ve kapanınca, bir de pencereye dönülünce oyunun kendi ayar dosyası yeniden okunur (Analyzer.checkRunning).
+// Oyun sırasında dosya izlenmez (sessiz mod). Süreç listesi 8 sn'de bir alınır (tasklist, yalnızca Windows).
 let gamePoll = null;
-const cfgWatched = new Set();
 function watchGames() {
   clearInterval(gamePoll);
-  if (process.platform !== 'win32' || !analyzer.settings.watch) { syncCfgWatch(true); return; }
-  gamePoll = setInterval(checkGames, 8000);
+  if (process.platform !== 'win32' || !analyzer.settings.watch) return;
+  gamePoll = quiet ? setInterval(() => { if (analyzer.gameExited()) checkGames(); }, 5000) : setInterval(checkGames, 8000);
 }
 async function checkGames() {
   const r = await analyzer.checkRunning().catch(() => null);
   if (!r) return;
   if (process.env.OAR_DEBUG) console.log('[oyun]', new Date().toISOString(), 'açılan', r.started, 'kapanan', r.stopped);
   // Çoğu oyun ayarları kapanırken yazar; dosya süreç bittikten hemen sonra değişebilir.
-  if (r.stopped.length) setTimeout(() => analyzer.refreshConfigs(r.stopped), 4000);
-  syncCfgWatch();
+  if (r.stopped.length) { setTimeout(() => analyzer.refreshConfigs(r.stopped), 4000); watchMeasurement(r.stopped, analyzer.adrenalin === false); }
+  setQuiet(analyzer.running.size > 0);
 }
-function syncCfgWatch(none) {
-  const want = new Set(none ? [] : analyzer.runningConfigFiles());
-  for (const f of cfgWatched) if (!want.has(f)) { fs.unwatchFile(f); cfgWatched.delete(f); }
-  for (const f of want) {
-    if (cfgWatched.has(f)) continue;
-    cfgWatched.add(f);
-    fs.watchFile(f, { interval: 2000 }, (cur, prev) => { if (cur.mtimeMs !== prev.mtimeMs) setTimeout(() => analyzer.refreshConfigs(), 500); });
+// Adrenalin ölçümü oyun kapanınca yazar (20 Aralık 2026: dosya saati oturumun bitişiyle aynı). Kapanıştan sonra iki kez okunur;
+// yeni ölçüm geldiyse öneriler yenilenir ve bir kez bildirilir. Adrenalin her oturumu kaydetmez; gelmezse bir şey gösterilmez.
+// Adrenalin uygulaması kapalıyken ölçüm yapılamaz; RigTune açık kaldığı sürece bir kez söylenir.
+let toldAdrenalinOff = false;
+function watchMeasurement(ids, adrenalinOff) {
+  const before = analyzer.measuredAt(ids);
+  const { ctx, system } = analyzer.state;
+  if (adrenalinOff && !toldAdrenalinOff && analyzer.settings.playHints && ctx.vendor === 'amd' && system.apps && system.apps.amd) {
+    toldAdrenalinOff = true;
+    setTimeout(() => { if (!quiet) notify(analyzer.t('main.noMeasureTitle'), analyzer.t('main.noMeasure'), 'overview'); }, 6000);
+  }
+  for (const ms of [5000, 25000]) {
+    setTimeout(async () => {
+      await analyzer.refreshAmd().catch(() => {});
+      for (const g of analyzer.newMeasurements(before)) { delete before[g.id]; notifyMeasured(g); }
+    }, ms);
   }
 }
 
@@ -188,6 +220,28 @@ function notifyChanges(items) {
   n.on('click', () => showWindow('changes'));
   n.show();
   setTimeout(fixPortableShortcut, 2000);
+}
+
+function notify(title, body, page) {
+  if (SHOT || !Notification.isSupported()) return;
+  const n = new Notification({ title, body, icon: ICON });
+  n.on('click', () => showWindow(page));
+  if (process.env.OAR_DEBUG) for (const ev of ['show', 'failed']) n.on(ev, (_e, err) => console.log('[bildirim]', ev, title, '|', body, err || ''));
+  n.show();
+  setTimeout(fixPortableShortcut, 2000);
+}
+function notifyMeasured(g) {
+  if (!analyzer.settings.playHints) return;
+  const v = ['headroom', 'low', 'over'].includes(g.verdict) ? g.verdict : 'ok';
+  notify(analyzer.t('main.measuredTitle', { name: g.name }), analyzer.t('main.measured.' + v, { fps: Math.round(g.fps) }), { page: 'games', game: g.id });
+}
+// Ölçümü olmayan oyunlar için hatırlatma: her oyun için bir kez (yeni kurulan oyunda yeniden), taramadan sonra.
+function notifyPlay() {
+  if (SHOT || quiet) return; // oyun sırasında bildirim gösterilmez; sessiz mod bitince yeniden denenir
+  const list = analyzer.takePlayHints();
+  if (!list.length) return;
+  const one = list.length === 1;
+  notify(one ? analyzer.t('main.playTitle1', { name: list[0].name }) : analyzer.t('main.playTitle', { n: list.length }), analyzer.t('main.play'), one ? { page: 'games', game: list[0].id } : 'overview');
 }
 
 // Taşınabilir sürüm: Electron bildirim gösterebilmek için Başlat menüsüne uygulama kimliğiyle (tr.savkar.rigtune) bir
@@ -272,10 +326,11 @@ app.whenReady().then(() => {
   ipc();
   analyzer.on('state', s => send('state', s));
   analyzer.on('progress', p => send('progress', p));
-  analyzer.on('changes', items => { send('changes', items); notifyChanges(items); });
+  // Yeni kurulan oyun da bir değişikliktir; ölçüm hatırlatması değişiklik bildiriminden sonra gelir.
+  analyzer.on('changes', items => { send('changes', items); notifyChanges(items); setTimeout(notifyPlay, 8000); });
   createWindow(!(hiddenStart && analyzer.settings.watch));
   try { buildTray(); } catch { tray = null; }
-  analyzer.scan(hiddenStart ? 'login' : 'startup').then(() => checkGames()).catch(e => send('error', e.message));
+  analyzer.scan(hiddenStart ? 'login' : 'startup').then(() => checkGames()).then(() => notifyPlay()).catch(e => send('error', e.message));
   if (SHOT) {
     analyzer.once('state', async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));

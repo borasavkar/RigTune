@@ -89,4 +89,4 @@ function diskChecks(sys, c, games, add) {
   if (hdd.length) add('info', t('checks.hddGames', { n: hdd.length }), t('checks.hddGamesWhy', { list: listOf(hdd, t) }), 'disk');
 }
 
-module.exports = { volumeOf, cpuBound, gameHardware, diskChecks, LOW_FREE };
+module.exports = { listOf, volumeOf, cpuBound, gameHardware, diskChecks, LOW_FREE };

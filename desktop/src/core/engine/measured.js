@@ -8,7 +8,7 @@
 const { perfFor } = require('../detect/amd-settings');
 
 function measured(g, c) {
-  const m = perfFor(c.amd, { dir: g.dir, appid: g.appid, exe: g.exe, name: g.dbName || g.n });
+  const m = perfFor(c.amd, { dir: g.dir, appid: g.appid, exe: g.exe, name: g.dbName || g.n, pkg: g.pkg, version: g.version });
   if (!m) return null;
   const t = c.t;
   const cap = c.vrr ? c.hz - 3 : c.hz;

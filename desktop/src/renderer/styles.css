@@ -51,6 +51,8 @@ button,input,select{font:inherit;color:inherit}
   .blobs i:nth-child(2){animation-duration:32s;animation-delay:-8s}
   .blobs i:nth-child(3){animation-duration:38s;animation-delay:-14s}
 }
+/* Oyun açıkken ya da pencere arkadayken hareket yok: sayfa yeniden çizilmez */
+:root.calm *{animation-play-state:paused!important}
 @keyframes drift{to{transform:translate(60px,-40px) scale(1.12)}}
 
 /* İskelet */

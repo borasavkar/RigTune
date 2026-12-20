@@ -1,7 +1,7 @@
 'use strict';
 // Çekirdek: tarama, önbellek, değişiklik geçmişi ve arayüze giden durum.
 const { EventEmitter } = require('events');
-const { Store } = require('./util');
+const { Store, normLoose } = require('./util');
 const { detectSystem, pickPrimary, readAmdSettings } = require('./detect');
 const { scanLibraries, SOURCES } = require('./libraries');
 const { probeAll } = require('./probe');
@@ -11,12 +11,12 @@ const { fingerprint, diff, changeText } = require('./changes');
 const steamstore = require('./steamstore');
 const { LOW_FREE } = require('./engine/hardware');
 const gamecfg = require('./gamecfg');
-const { runningGames } = require('./procs');
+const { runningGames, isAlive, adrenalinOn } = require('./procs');
 const { LOCALES, LANGS, resolveLang, translator } = require('../locales');
 
 const DEFAULTS = {
   lang: 'system', goal: 'denge', gpuId: null, displayId: null, folders: [], autoFolders: true, hidden: [], overrides: {},
-  online: true, watch: true, intervalMin: 15, openAtLogin: false, startHidden: false, closeToTray: true, playniteDir: null,
+  online: true, watch: true, intervalMin: 15, openAtLogin: false, startHidden: false, closeToTray: true, playniteDir: null, playHints: true,
 };
 
 const CONN = ['eDP', 'UDI', 'wireless', 'internal'];
@@ -46,6 +46,9 @@ class Analyzer extends EventEmitter {
     this.sys = null; this.lib = null; this.probes = {};
     // Oyunların kendi ayar dosyalarından okunanlar (oyun kimliği → sonuç) ve şu an açık oyunlar
     this.cfg = {}; this.running = new Set(); this.pidCache = new Map();
+    // paused: oyun açıkken mağaza sorguları durur (main.js > setQuiet)
+    this.paused = false;
+    this.adrenalin = null; // Adrenalin uygulaması açık mı (checkRunning); null: bilinmiyor
     this.state = null; this.busy = null; this.lastScan = null; this.progress = null;
   }
 
@@ -99,12 +102,33 @@ class Analyzer extends EventEmitter {
     this.refreshingAmd = true;
     try {
       const a = await readAmdSettings(g.classKey);
-      const sig = x => JSON.stringify(x ? [x.global, x.profiles] : null);
+      const sig = x => JSON.stringify(x ? [x.global, x.profiles, x.gm, x.perf] : null);
       if (sig(a) === sig(this.sys.amdSettings)) return false;
       this.sys.amdSettings = a;
       this.build();
       return true;
     } catch { return false; } finally { this.refreshingAmd = false; }
+  }
+
+  // Ölçümü olmayan ve daha önce hatırlatılmamış oyunlar; dönenler hatırlatıldı sayılır (aynı oyun için bir kez bildirim).
+  // Kayıt ada göre tutulur: kimlik, oyunun o taramada hangi kaynaktan bulunduğuna göre değişebilir (Steam / Playnite).
+  takePlayHints() {
+    if (!this.state || !this.settings.playHints) return [];
+    const seen = new Set(this.store.read('play-hints', []));
+    const out = this.state.games.filter(g => g.rec.needsPlay && !seen.has(normLoose(g.name) || g.id)).map(g => ({ id: g.id, name: g.name }));
+    if (out.length) this.store.write('play-hints', [...seen, ...out.map(g => normLoose(g.name) || g.id)]);
+    return out;
+  }
+
+  // Oyunların son ölçüm zamanı; oyun kapandıktan sonra yeni ölçüm gelip gelmediği bununla anlaşılır.
+  measuredAt(ids) {
+    return Object.fromEntries(((this.state && this.state.games) || []).filter(g => ids.includes(g.id)).map(g => [g.id, g.rec.measured ? g.rec.measured.at : 0]));
+  }
+
+  // before: measuredAt sonucu. Ölçümü yenilenen oyunlar (2 sn'den küçük fark aynı ölçümün iki dosyadaki saatidir).
+  newMeasurements(before) {
+    return this.state.games.filter(g => g.id in before && g.rec.measured && g.rec.measured.at > before[g.id] + 2000)
+      .map(g => ({ id: g.id, name: g.name, fps: g.rec.measured.fps, verdict: g.rec.measured.verdict }));
   }
 
   // Oyunların ayar dosyaları yeniden okunur (oyun açılıp kapanınca, dosya değişince, pencereye dönünce). ids verilmezse hepsi.
@@ -128,24 +152,35 @@ class Analyzer extends EventEmitter {
     const now = await runningGames(this.lib.games, this.probes, this.pidCache);
     if (!now) return null;
     const started = [...now].filter(id => !this.running.has(id)), stopped = [...this.running].filter(id => !now.has(id));
-    if (!started.length && !stopped.length) return null;
+    const adr = adrenalinOn(), adrChanged = adr !== this.adrenalin;
+    this.adrenalin = adr;
+    if (!started.length && !stopped.length) { if (adrChanged) this.build(); return null; }
     this.running = now;
     if (!this.refreshConfigs([...started, ...stopped])) this.build();
     return { started, stopped };
   }
 
-  // Açık oyunların ayar dosyaları (canlı izleme için).
-  runningConfigFiles() { return [...this.running].map(id => this.cfg[id] && this.cfg[id].file).filter(Boolean); }
+  setPaused(on) {
+    this.paused = on;
+    if (!on && this.settings.online) this.fetchMeta().catch(() => {});
+  }
+
+  // Açık oyunların süreçlerinden biri kapandı mı (oyun sırasındaki hafif kontrol; tasklist çalıştırmaz).
+  gameExited() {
+    const pids = [...this.pidCache].filter(([, id]) => id && this.running.has(id)).map(([pid]) => pid);
+    return !pids.length || pids.some(p => !isAlive(p));
+  }
 
   // Veritabanında olmayan oyunlar için mağaza bilgisi (sırayla, önbellekli).
   async fetchMeta() {
-    if (!this.lib || this.fetchingMeta) return;
+    if (!this.lib || this.fetchingMeta || this.paused) return;
     this.fetchingMeta = true;
     try {
       // Önbellek 30 günde ya da kayıt biçimi değişince (steamstore.META_V) yenilenir.
       const stale = m => !m || Date.now() - m.at > 30 * 864e5 || (!m.none && (m.v || 1) < steamstore.META_V);
       const todo = this.lib.games.filter(g => !gamedb.match(g) && !(this.settings.overrides[g.id] && this.settings.overrides[g.id].t) && stale(this.metaCache[g.id])).slice(0, 25);
       for (const g of todo) {
+        if (this.paused) break; // kalanlar oyun kapanınca alınır
         try { this.metaCache[g.id] = await steamstore.lookup(g); } catch { break; }
         await new Promise(r => setTimeout(r, 350));
       }
@@ -190,7 +225,7 @@ class Analyzer extends EventEmitter {
       system: pub,
       primary: { gpuId: primary.gpu && primary.gpu.id, displayId: primary.display && primary.display.id },
       ctx: { resLabel: c.resLabel, hz: c.hz, vrr: c.vrr, vendor: c.vendor, goal: c.goal },
-      checks: engine.systemChecks(sys, c, games),
+      checks: engine.systemChecks(sys, c, games, { adrenalin: this.adrenalin }),
       global: engine.vendorGlobal(sys, c),
       games, catalog,
       libraries: { steam: this.lib.steamLibraries, autoFolders: this.lib.autoFolders, errors: this.lib.errors, sources: SOURCES },

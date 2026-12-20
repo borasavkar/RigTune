@@ -14,7 +14,41 @@ const CLASS_ROOT = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\';
 
 function files(env = process.env) {
   const local = env.LOCALAPPDATA || '';
-  return { apl: path.join(local, 'ATI', 'ACE', 'APL', 'User.blb'), gex: path.join(local, 'AMD', 'CN', 'GExDb.blb') };
+  const win = env.SystemRoot || env.WINDIR || 'C:\\Windows';
+  return { apl: path.join(local, 'ATI', 'ACE', 'APL', 'User.blb'), gex: path.join(local, 'AMD', 'CN', 'GExDb.blb'), drvApl: path.join(win, 'System32', 'atiapfxx.blb') };
+}
+
+// ---------- atiapfxx.blb: sürücünün kendi oyun tablosu (User.blb ile aynı biçim) ----------
+// Radeon Boost satırı Adrenalin'de yalnızca sürücünün Boost listesindeki oyunlarda görünür; User.blb ise görünmeyen oyunda da
+// Bst_PFEnable değeri taşıyabilir. 20 Aralık 2026'da karşılaştırıldı: Witcher 3 listede ve satır var; RDR2, NBA 2K26 ve
+// Baldur's Gate 3'ün Xbox sürümü (bg3.exe) listede değil ve satır yok. Dosya yalnızca sürücü güncellenince değişir; bellekte tutulur.
+const BOOST_KEYS = ['Bst_WListed', 'Bst_WL_NonVRS', 'Bst_AdaWListed'];
+const baseName = p => path.win32.basename(String(p || '')).toLowerCase();
+function boostList(profiles) {
+  const out = { exe: new Set(), appid: new Set() };
+  for (const p of profiles) {
+    if (!BOOST_KEYS.some(k => k in p.props)) continue;
+    if (p.exe) out.exe.add(baseName(p.exe));
+    if (p.appid) out.appid.add(p.appid);
+  }
+  return out;
+}
+let boostCache = null;
+function readBoostList(file) {
+  const at = fs.statSync(file).mtimeMs;
+  if (!boostCache || boostCache.file !== file || boostCache.at !== at) boostCache = { file, at, list: boostList(parseApl(fs.readFileSync(file))) };
+  return boostCache.list;
+}
+
+// Adrenalin bu oyunda Radeon Boost satırını gösteriyor mu: true / false; bilinemiyorsa null.
+// bound: Adrenalin'in oyunu tanıdığı exe (profil ya da oyun listesi). Aynı oyunun exe'leri farklı olabilir (bg3_dx11.exe listede,
+// bg3.exe değil), bu yüzden biliniyorsa yalnızca o exe'ye bakılır. steamId yalnızca Steam'den kurulu oyunda verilir.
+function boostFor(amd, { bound, exes, steamId }) {
+  const l = amd && amd.boostList;
+  if (!l || !l.exe.size) return null;
+  const names = (bound ? [bound] : exes || []).map(baseName).filter(Boolean);
+  if (!names.length && !steamId) return null;
+  return names.some(n => l.exe.has(n)) || (!!steamId && l.appid.has(String(steamId)));
 }
 
 // ---------- User.blb ----------
@@ -167,6 +201,7 @@ async function readAmdSettings(classKey, env = process.env) {
   out.ok = out.sources.apl != null || !!kmd;
   try { out.perf = readPerf(env); } catch (e) { out.errors.push('ölçüm: ' + e.message); }
   try { out.gm = parseGmdb(fs.readFileSync(path.join(env.LOCALAPPDATA || '', 'AMD', 'CN', 'gmdb.blb'))); } catch (e) { out.errors.push('gmdb: ' + e.message); }
+  try { out.boostList = readBoostList(files(env).drvApl); } catch (e) { out.errors.push('sürücü tablosu: ' + e.message); }
   return out;
 }
 
@@ -276,7 +311,9 @@ function perfFor(amd, game) {
   const exe = hit ? path.win32.basename(hit.exePath) : game.exe ? path.win32.basename(game.exe) : null;
   const gpa = (exe && P.byExe[exe.toLowerCase()]) || null;
   // Ortalama FPS ve %95 için Adrenalin'in kendi hesapladığı değer (gmdb) önce gelir; kare üretimi gpa.bin'den anlaşılır.
-  const gm = gmdbFor(amd, game);
+  // Oyun yeni kapandıysa gpa.bin oyun listesinden önce güncellenmiş olabilir; o zaman daha yeni olan gpa.bin kullanılır.
+  let gm = gmdbFor(amd, game);
+  if (gpa && gm && gm.perfAt && gpa.at > gm.perfAt + 2000) gm = null;
   if (!gpa && !(gm && gm.fps)) return null;
   return { fps: (gm && gm.fps) || gpa.fps, p95: (gm && gm.p95) || gpa.p95, at: (gm && gm.perfAt) || gpa.at, fg: gpa ? gpa.fg : false };
 }
@@ -292,4 +329,4 @@ function profileFor(amd, game) {
   return (game.appid && amd.profiles.find(p => p.appid && p.appid === String(game.appid))) || byPackage(amd.profiles.filter(p => p.dir), p => p.dir, game) || null;
 }
 
-module.exports = { readAmdSettings, parseApl, parseGex, parseRegQuery, fromProfile, fromGlobal, profileFor, parseGpa, readPerf, perfFor, parseGmdb, gmdbFor, files };
+module.exports = { readAmdSettings, parseApl, parseGex, parseRegQuery, fromProfile, fromGlobal, profileFor, parseGpa, readPerf, perfFor, parseGmdb, gmdbFor, boostList, boostFor, pkgOf, files };

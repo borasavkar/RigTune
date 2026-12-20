@@ -1,7 +1,7 @@
 'use strict';
 // Bir kez yapılacak ayarlar (sürücü uygulaması genel ayarları) ve sistem kontrolleri (Windows, monitör, bellek, disk).
 const { capOk } = require('./common');
-const { diskChecks } = require('./hardware');
+const { diskChecks, listOf } = require('./hardware');
 
 function cmpVer(a, b) {
   const pa = String(a || '').split(/[^\d]+/).filter(Boolean).map(Number), pb = String(b || '').split(/[^\d]+/).filter(Boolean).map(Number);
@@ -143,7 +143,7 @@ function vendorGlobal(sys, c) {
 }
 
 // Sistem kontrolleri: level 'ok' | 'info' | 'warn'. games: arayüze giden oyun listesi (disk kontrolleri için).
-function systemChecks(sys, c, games = []) {
+function systemChecks(sys, c, games = [], live = {}) {
   const t = c.t;
   const out = [];
   const add = (level, title, detail, area) => out.push({ level, title, detail, area });
@@ -160,6 +160,11 @@ function systemChecks(sys, c, games = []) {
     if (d.hdr.enabled) add('info', t('checks.hdrOn', { nits: nits ? t('checks.hdrOnNits', { n: nits }) : '' }), nits && nits < 600 ? t('checks.hdrOnLow') : t('checks.hdrOnCal'), 'monitor');
     else add('info', t('checks.hdrOff'), nits && nits < 600 ? t('checks.hdrOffLow', { n: nits }) : t('checks.hdrOffHow'), 'monitor');
   }
+  // Ölçümü olmayan oyunlar: önce son oynananlar
+  const play = games.filter(g => !g.catalog && g.rec && g.rec.needsPlay).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0)).map(g => g.name);
+  if (play.length) add('info', t('checks.needsPlay', { n: play.length }), t('checks.needsPlayWhy', { list: listOf(play, t) }), 'games');
+  // Oyunların FPS'ini Adrenalin uygulaması ölçer; kapalıyken oynanan oturumun ölçümü olmaz.
+  if (c.vendor === 'amd' && live.adrenalin === false && sys.apps && sys.apps.amd) add('warn', t('checks.adrenalinOff'), t('checks.adrenalinOffWhy'), 'app');
   const gpus = sys.gpus.filter(g => !g.virtual);
   const main = c.gpu;
   if (gpus.length > 1 && d && d.adapter && main && d.adapter !== main.name) add('warn', t('checks.adapter', { adapter: d.adapter }), t('checks.adapterWhy', { gpu: main.name, adapter: d.adapter }), 'gpu');

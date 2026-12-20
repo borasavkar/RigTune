@@ -59,7 +59,10 @@ function recommend(g, c) {
   // Adrenalin'in son ölçümü (yalnızca AMD'de; Oyun Danışmanı'nın kullandığı kare süreleri)
   const meas = c.vendor === 'amd' ? measured(g, c) : null;
   if (meas) notes.push(meas.text);
-  const ig = ingame(g, c, L, need, pick, over);
+  // Ölçümü olmayan oyunda öneriler tahmini yüke dayanır; ölçüm yalnızca Adrenalin'den okunabildiği için yalnızca AMD'de istenir.
+  const needsPlay = !meas && !!c.amd && g.playable;
+  if (needsPlay) notes.push(t('eng.measured.play'));
+  const ig = ingame(g, c, L, need, pick, over, hw);
   if (g.est.t || g.est.y) {
     const which = g.est.t && g.est.y ? 'ty' : g.est.t ? 't' : 'y';
     const src = g.est.t === 'mağaza' || g.est.y === 'mağaza' ? 'store' : 'guess';
@@ -69,9 +72,9 @@ function recommend(g, c) {
     L, over, need, perf: over ? t('levelOver') : t('levels')[L],
     driver: driver && { app: driver.app, path: driver.path, items: driver.items, groups: driver.groups, state: driver.state || null },
     ingame: ig.items, ingameState: ig.state, gameSettings: ig.game,
-    notes, tags: tagsOf(g, c, hw).concat(meas ? [{ t: meas.tag, k: meas.verdict === 'low' ? 'w' : 'a' }] : []),
+    notes, tags: tagsOf(g, c, hw).concat(meas ? [{ t: meas.tag, k: meas.verdict === 'low' ? 'w' : 'a' }] : needsPlay ? [{ t: t('eng.measured.noneTag'), k: 'w' }] : []),
     disk: hw.disk, hdd: hw.hdd,
-    measured: meas && { fps: meas.fps, p95: meas.p95, fg: meas.fg, at: meas.at, verdict: meas.verdict },
+    measured: meas && { fps: meas.fps, p95: meas.p95, fg: meas.fg, at: meas.at, verdict: meas.verdict }, needsPlay,
   };
 }
 

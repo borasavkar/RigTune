@@ -116,7 +116,8 @@ t('RX 6700 XT: FSR Upscaling desteklenmez, AFMF var, ML kare üretimi satırı y
 t('VRR olmayan 60 Hz monitör: FPS = 60 + VSync', () => {
   const { r } = recFor(fakeSys('AMD Radeon RX 9070 XT', 16, mon(1920, 1080, 60, false)), "Baldur's Gate 3");
   assert.strictEqual(item(r.driver.items, 'Kare Hızı Hedef Kontrolü').v, 'Etkin · Maks FPS 60');
-  assert.strictEqual(item(r.ingame, 'VSync (oyun içi)').v, 'Açık');
+  assert.strictEqual(item(r.gameSettings.items, 'VSync').v, 'Etkin');
+  assert.ok(!r.ingame.some(i => i.id === 'vsync'), 'aynı ayar iki listede gösterilmez');
 });
 
 t('Witcher 3 · RX 9070 XT Türkçe: adlar ve değerler Adrenalin Türkçe arayüzündeki gibi', () => {
@@ -341,7 +342,7 @@ t('Apple Silicon: sürücü bölümü yok, oyun içi öneri var', () => {
   sys.platform = 'darwin';
   const { r } = recFor(sys, 'Baldur\'s Gate 3');
   assert.strictEqual(r.driver, null);
-  assert.ok(r.ingame.length > 5);
+  assert.ok(r.ingame.length + r.gameSettings.items.length > 5);
 });
 t('Hedef: Yüksek FPS ölçekleyiciyi daha erken önerir', () => {
   const sys = fakeSys('AMD Radeon RX 9070 XT', 16, mon(2560, 1440, 165, true));
@@ -614,6 +615,7 @@ t('Değişiklik metinleri iki dilde; eski kayıtlar olduğu gibi kalır', () => 
 
 console.log('Oyun ayar dosyaları');
 const gamecfg = require('../src/core/gamecfg');
+const w3 = require('../src/core/engine/games/witcher3');
 // Sahte Witcher 3 ayar dosyası (gerçek dosyanın biçimi; değerler denemeye göre seçildi).
 const W3 = ['[Viewport]', 'VSync=true', 'Resolution="2560x1440"', 'FullScreenMode=2', 'AMDAntiLag=0', '[PostProcess]', 'AAMode=5', 'FSR2Quality=2', 'FSRFramegen=1', '[Visuals]', 'HdrEnabled=true', '[Engine]', 'LimitFPS=60'].join('\r\n');
 const W3G = { id: 'x', name: 'The Witcher 3: Wild Hunt', source: 'steam', appid: '292030', installDir: 'C:\\Games\\The Witcher 3' };
@@ -674,7 +676,7 @@ t('Oyun içi öneriler oyunun ayar dosyasıyla karşılaştırılır', () => {
   assert.deepStrictEqual([it('FPS sınırı (oyun içi)').state, it('FPS sınırı (oyun içi)').cur], ['change', '60 FPS']);
   assert.deepStrictEqual([it('Ekran modu').state, it('Ekran modu').raw], ['unknown', 'FullScreenMode=2']);
   assert.deepStrictEqual([it('Ölçekleyici').state, it('Ölçekleyici').raw], ['unknown', 'AAMode=5 · FSR2Quality=2']);
-  assert.strictEqual(it('Grafik ön ayarı').state, 'na', 'ön ayar karşılaştırılmaz');
+  assert.ok(!r.ingame.some(i => i.id === 'preset'), 'oyunun kendi listesi varken genel ön ayar satırı yok');
   assert.deepStrictEqual([r.ingameState.kind, r.ingameState.change, r.ingameState.unknown], ['witcher3', 4, 2]);
   // Oyunda sınır yok ama Adrenalin'deki Kare Hızı Hedef Kontrolü (140) öneriye uygun: değiştir denmez.
   const free = item(rec(gamecfg.parseWitcher3(W3.replace('LimitFPS=60', 'LimitFPS=0'))).ingame, 'FPS sınırı (oyun içi)');
@@ -736,7 +738,64 @@ t('RDR2: menüdeki bütün grafik ayarları dosyadan okunur ve önerilerle karş
   const en = rec('en').gameSettings;
   assert.deepStrictEqual(en.items.map(i => i.state), gs.items.map(i => i.state));
   assert.ok(!/[çğıöşüÇĞİÖŞÜ]/.test(JSON.stringify(en)), 'İngilizce çıktıda Türkçe metin');
-  assert.strictEqual(recFor(sys, 'Cyberpunk 2077').r.gameSettings, null);
+  assert.strictEqual(recFor(sys, 'Cyberpunk 2077').r.gameSettings.game, 'common', 'kendi listesi olmayan oyunda ortak liste');
+});
+t('Baldur\'s Gate 3: menüdeki bütün ayarlar sisteme göre önerilir, adlar oyunun dilindeki gibi', () => {
+  const fast = fakeSys('AMD Radeon RX 9070 XT', 16, mon(2560, 1440, 200, true));
+  const gs = recFor(fast, "Baldur's Gate 3").r.gameSettings, v = (s, id) => (s.items.find(i => i.id === id) || {}).v;
+  assert.strictEqual(gs.items.length, 25, 'ölçekleyici gerekmeyince mod satırı yok');
+  assert.deepStrictEqual(['cap', 'vsync', 'preset', 'upscale', 'texture', 'cas', 'hdd'].map(id => v(gs, id)), ['197 FPS', 'Devre Dışı', 'Ultra', 'Yok', 'Ultra', 'Devre Dışı', 'Kapalı']);
+  assert.strictEqual(gs.items.find(i => i.id === 'detail').alt, 'Detail Distance');
+  assert.deepStrictEqual([gs.change, gs.unknown], [0, 0], 'dosyası okunmuyor: karşılaştırma yok');
+  // Zayıf kart, 4K: ölçekleyici ve daha düşük ayarlar
+  const weak = recFor(fakeSys('NVIDIA GeForce RTX 3060', 12, mon(3840, 2160, 144, true)), "Baldur's Gate 3").r.gameSettings;
+  assert.deepStrictEqual([v(weak, 'upscale'), v(weak, 'upMode')], ['Nvidia DLSS', 'Kalite']);
+  assert.notStrictEqual(v(weak, 'preset'), 'Ultra');
+  const en = recFor(fast, "Baldur's Gate 3", null, 'denge', 'en').r.gameSettings;
+  assert.strictEqual(v(en, 'vsync'), 'Disabled');
+  assert.ok(!/[çğıöşüÇĞİÖŞÜ]/.test(JSON.stringify(en)), 'İngilizce çıktıda Türkçe metin');
+});
+t('Witcher 3: değerler oyunun menü tanımıyla çözülür, menüde olmayan FPS sınırı önerilmez', () => {
+  const opt = (n, e) => `<Option displayName="${n}">${e.map(([g, k, x]) => `<Entry overrideGroup="${g}" varId="${k}" value="${x}"/>`).join('')}</Option>`;
+  const schema = w3.parseSchema([
+    `<Var id="AAMode" displayType="OPTIONS">${opt('FXAA', [['R', 'AAMode', 1]])}${opt('AMD FSR Upscaling', [['R', 'AAMode', 5]])}</Var>`,
+    `<Var id="FSRQuality" displayType="OPTIONS">${opt('dlss_auto', [['R', 'FSR2Quality', 0]])}${opt('dlss_quality', [['R', 'FSR2Quality', 2]])}</Var>`,
+    `<Var id="FPSLimit" displayType="OPTIONS">${opt('framerate_limit_60', [['Engine', 'LimitFPS', 60]])}${opt('framerate_limit_144', [['Engine', 'LimitFPS', 144]])}${opt('framerate_limit_unlimited', [['Engine', 'LimitFPS', 0]])}</Var>`,
+    `<Var id="Virtual_GrassOptionVar" displayType="OPTIONS">${opt('high', [['F', 'GrassDensity', 1.5], ['F', 'Dist', 2]])}${opt('ultra+', [['F', 'GrassDensity', 3], ['F', 'Dist', 4]])}</Var>`,
+    `<Var id="Virtual_TerrainOptionVar" displayType="OPTIONS">${opt('high', [['T', 'A', 1], ['T', 'B', 2]])}${opt('uber', [['T', 'A', 1], ['T', 'B', 3]])}</Var>`,
+    '<Var id="PTEnable" displayType="TOGGLE" overrideGroup="RT"/>',
+  ].join('\n'));
+  const ini = '[R]\nAAMode=5\nFSR2Quality=0\n[Engine]\nLimitFPS=144\n[F]\nGrassDensity=3.0\n[T]\nA=1\n[RT]\nPTEnable=false\n';
+  const cfg = gamecfg.parseWitcher3(ini, schema);
+  assert.deepStrictEqual([cfg.all.AAMode, cfg.all.FSRQuality, cfg.all.Virtual_GrassOptionVar, cfg.all.PTEnable], ['AMD FSR Upscaling', 'Auto', 'Ultra+', 'Off']);
+  assert.strictEqual(cfg.all.Virtual_TerrainOptionVar, undefined, 'iki seçeneğe de uyan değer çözülmez');
+  assert.deepStrictEqual([cfg.caps, cfg.v.cap, cfg.v.up], [[60, 144], 144, { kind: 'fsr', mode: 'auto' }]);
+  const sys = withAmd(fakeSys('AMD Radeon RX 9070 XT', 16, mon(2560, 1440, 200, true)));
+  const rec = c2 => { const p = E.buildProfile(W3G, gamedb.match(W3G), null, null, null, 'tr'); p.cfg = c2; return E.recommend(p, E.context(sys, { gpu: sys.gpus[0], display: sys.displays[0] }, { lang: 'tr' })); };
+  const r = rec(cfg), cap = r.ingame.find(i => i.id === 'fpsCap'), gs = id => r.gameSettings.items.find(i => i.id === id).state;
+  assert.deepStrictEqual([cap.v, cap.state, cap.cur], ['Sınırsız', 'change', '144 FPS']);
+  assert.ok(/197/.test(cap.why) && /144/.test(cap.why));
+  assert.deepStrictEqual([gs('Virtual_GrassOptionVar'), gs('PTEnable'), gs('Virtual_HairWorksLevel')], ['change', 'ok', 'unknown']);
+  assert.strictEqual(rec(gamecfg.parseWitcher3(ini.replace('=144', '=0'), schema)).ingame.find(i => i.id === 'fpsCap').state, 'ok');
+});
+t('Kendi listesi olmayan oyunda ortak liste yük ve türe göre değişir', () => {
+  const sys = fakeSys('AMD Radeon RX 9070 XT', 16, mon(2560, 1440, 200, true));
+  const v = (g, id, goal) => recFor(sys, g, null, goal).r.gameSettings.items.find(i => i.id === id).v;
+  assert.strictEqual(v('Hades II', 'shadow'), 'En yüksek');
+  assert.strictEqual(v('Counter-Strike 2', 'shadow'), 'Düşük–Orta');
+  assert.strictEqual(v('Counter-Strike 2', 'distance'), 'Yüksek');
+  const order = ['Düşük', 'Orta', 'Yüksek', 'En yüksek'], at = goal => order.indexOf(v('Cyberpunk 2077', 'reflection', goal));
+  assert.ok(at('kalite') >= at('denge') && at('denge') >= at('fps'));
+  assert.ok(at('kalite') > at('fps'));
+});
+t('Adrenalin uygulaması kapalıysa Özet\'te uyarı; durum bilinmiyorsa, açıksa ya da başka kartta yok', () => {
+  const on = (gpu, apps, live) => { const sys = fakeSys(gpu, 16, mon(2560, 1440, 200, true), { apps }); return E.systemChecks(sys, E.context(sys, { gpu: sys.gpus[0], display: sys.displays[0] }, { lang: 'tr' }), [], live).some(x => /Adrenalin Edition açık değil/.test(x.title || x.k || JSON.stringify(x))); };
+  const amd = { amd: { version: '26.10.1' } };
+  assert.strictEqual(on('AMD Radeon RX 9070 XT', amd, { adrenalin: false }), true);
+  assert.strictEqual(on('AMD Radeon RX 9070 XT', amd, { adrenalin: true }), false);
+  assert.strictEqual(on('AMD Radeon RX 9070 XT', amd, { adrenalin: null }), false);
+  assert.strictEqual(on('AMD Radeon RX 9070 XT', {}, { adrenalin: false }), false);
+  assert.strictEqual(on('NVIDIA GeForce RTX 4070', amd, { adrenalin: false }), false);
 });
 t('Xbox oyunu: Adrenalin profili WindowsApps yolundan paket adıyla eşleşir, sürümü tutan ya da en yeni seçilir', () => {
   const W = v => 'C:\\Program Files\\WindowsApps\\Microsoft.MSPhoenix_' + v + '_x64__8wekyb3d8bbwe\\Game';
@@ -747,6 +806,86 @@ t('Xbox oyunu: Adrenalin profili WindowsApps yolundan paket adıyla eşleşir, s
   assert.strictEqual(amdS.profileFor(amd, { ...g, version: '101.103.54800.0' }).s.v, 'eski');
   assert.strictEqual(amdS.profileFor(amd, { dir: g.dir }), null, 'paket adı yoksa eşleşmez');
   assert.ok(amdS.gmdbFor(amd, { dir: 'G:\\XboxGames\\Age of Empires IV\\Content', pkg: 'Microsoft.Cardinal' }));
+});
+t('Ölçümü olmayan oyunda oynama hatırlatması; hazır liste, erişilemeyen oyun ve diğer kartlarda yok', () => {
+  const g = { id: 'steam:1174180', source: 'steam', appid: '1174180', name: 'Red Dead Redemption 2', installDir: 'C:\\G\\RDR2', exe: 'RDR2.exe' };
+  const rec = (sys, game) => E.recommend(E.buildProfile(game, gamedb.match(game), null, null, null, 'tr'), E.context(sys, { gpu: sys.gpus[0], display: sys.displays[0] }, { lang: 'tr' }));
+  const sys = withAmd(fakeSys('AMD Radeon RX 9070 XT', 16, mon(2560, 1440, 200, true)));
+  const r = rec(sys, g);
+  assert.ok(r.needsPlay && r.notes.some(n => /en az 2–3 dakika oyna/.test(n)) && r.tags.some(x => x.t === 'Ölçüm yok'));
+  const checks = E.systemChecks(sys, E.context(sys, { gpu: sys.gpus[0], display: sys.displays[0] }, { lang: 'tr' }), [{ name: 'Eski', lastPlayed: 1, rec: r }, { name: 'Yeni', lastPlayed: 2, rec: r }, { name: 'Liste', catalog: true, rec: r }]);
+  const chk = checks.find(x => /ölçümü olmayan oyunlar: 2/.test(x.title));
+  assert.ok(chk && chk.detail.startsWith('Yeni, Eski.'), 'Özet uyarısı son oynanandan başlar');
+  const at = (gpaAt) => amdS.perfFor({ perf: { byExe: { 'rdr2.exe': { fps: 100, p95: 11, at: gpaAt, fg: false } }, games: [] }, gm: [{ appid: '1174180', fps: 142.4, p95: 16, perfAt: 1e12 }] }, { appid: '1174180', exe: 'RDR2.exe' }).fps;
+  assert.deepStrictEqual([at(1e12 + 500), at(1e12 + 9e5)], [142.4, 100], 'daha yeni ölçüm kullanılır');
+  assert.strictEqual(rec(sys, { ...g, accessible: false }).needsPlay, false);
+  assert.strictEqual(rec(sys, { ...g, source: 'db' }).needsPlay, false);
+  assert.strictEqual(rec(fakeSys('NVIDIA GeForce RTX 4070', 12, mon(2560, 1440, 144, true)), g).needsPlay, false, 'ölçüm okunamayan kartta istenmez');
+  sys.amdSettings = { ...sys.amdSettings, gm: [{ appid: '1174180', title: 'RDR2', fps: 142.4, p95: 16, perfAt: 1e12 }] };
+  const r2 = rec(sys, g);
+  assert.ok(!r2.needsPlay && r2.measured.fps === 142.4 && !r2.tags.some(x => x.t === 'Ölçüm yok'));
+});
+t('Ölçüm hatırlatması her oyun için bir kez; kapanan oyunun yeni ölçümü tanınır', () => {
+  const { Analyzer } = require('../src/core');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigtune-test-'));
+  try {
+    const mk = () => { const a = new Analyzer(dir, { systemLocale: 'tr' }); a.state = { games: [{ id: 'a', name: 'A', rec: { needsPlay: true, measured: null } }, { id: 'b', name: 'B', rec: { needsPlay: false, measured: { at: 1e12, fps: 90, verdict: 'ok' } } }] }; return a; };
+    assert.deepStrictEqual(mk().takePlayHints(), [{ id: 'a', name: 'A' }]);
+    const a = mk();
+    a.state.games[0].id = 'playnite:a';
+    assert.deepStrictEqual(a.takePlayHints(), [], 'yeniden açılışta ve kaynağı değişince tekrarlanmaz');
+    a.state.games[0].id = 'a';
+    const before = a.measuredAt(['a', 'b']);
+    assert.deepStrictEqual(before, { a: 0, b: 1e12 });
+    a.state.games[0].rec.measured = { at: 1e12 + 5e5, fps: 120, verdict: 'headroom' };
+    a.state.games[1].rec.measured.at += 900;
+    assert.deepStrictEqual(a.newMeasurements(before).map(x => [x.id, x.fps]), [['a', 120]], 'aynı ölçümün saat farkı yeni sayılmaz');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+t('Açık oyun: klasörle, Xbox oyununda WindowsApps yolundaki paket adıyla bulunur', () => {
+  const { gameOfPath } = require('../src/core/procs');
+  const games = [{ id: 'bg3', installDir: "C:\\XboxGames\\Baldur's Gate 3\\Content", pkg: 'LarianStudiosGamesLtd.baldurssgate3' }, { id: 'w3', installDir: 'C:\\Steam\\The Witcher 3' }];
+  assert.strictEqual(gameOfPath('C:\\Program Files\\WindowsApps\\LarianStudiosGamesLtd.baldurssgate3_1.8.910.0_x64__551z37b1dechw\\bg3.exe', games), 'bg3');
+  assert.strictEqual(gameOfPath('C:\\Steam\\The Witcher 3\\bin\\x64_dx12\\witcher3.exe', games), 'w3');
+  assert.strictEqual(gameOfPath('C:\\Program Files\\WindowsApps\\Baska.Uygulama_1.0.0.0_x64__x\\bg3.exe', games), null);
+});
+t('Sessiz mod: oyunun kapandığı yeni süreç başlatmadan anlaşılır', () => {
+  const { Analyzer } = require('../src/core');
+  const { isAlive } = require('../src/core/procs');
+  const dead = require('child_process').spawnSync(process.execPath, ['-e', '0']).pid;
+  assert.deepStrictEqual([isAlive(process.pid), isAlive(dead)], [true, false]);
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigtune-test-'));
+  try {
+    const a = new Analyzer(dir, { systemLocale: 'tr' });
+    a.running = new Set(['g']);
+    a.pidCache = new Map([[process.pid, 'g'], [dead, null]]);
+    assert.strictEqual(a.gameExited(), false, 'oyuna ait olmayan süreç sayılmaz');
+    a.pidCache.set(dead, 'g');
+    assert.strictEqual(a.gameExited(), true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+t('Radeon Boost yalnızca sürücünün listesindeki oyunda önerilir (BG3 Xbox sürümünde satır yok)', () => {
+  const list = amdS.boostList([{ exe: 'BG3_DX11.exe', appid: null, props: { Bst_AdaWListed: null } }, { exe: null, appid: '1086940', props: { Bst_AdaWListed: null } },
+    { exe: 'bg3.exe', appid: null, props: { PXGPUAffinity: null } }, { exe: 'RDR2.exe', appid: null, props: { Bst_UvrsBListed: null } }, { exe: 'witcher3.exe', appid: null, props: { Bst_WListed: null } }]);
+  const A = { boostList: list };
+  assert.strictEqual(amdS.boostFor(A, { bound: 'C:\X\bg3.exe', exes: ['bin\bg3.exe', 'bin\bg3_dx11.exe'] }), false, 'Adrenalin bg3.exe ile tanıyor');
+  assert.strictEqual(amdS.boostFor(A, { bound: 'bg3.exe', steamId: '1086940' }), true, 'Steam sürümü listede');
+  assert.strictEqual(amdS.boostFor(A, { exes: ['RDR2.exe'] }), false);
+  assert.strictEqual(amdS.boostFor(A, { bound: 'witcher3.exe' }), true);
+  assert.strictEqual(amdS.boostFor(A, {}), null, 'exe bilinmiyorsa karar verilmez');
+  assert.strictEqual(amdS.boostFor({}, { bound: 'bg3.exe' }), null, 'tablo okunamadıysa karar verilmez');
+  const row = (profile, game) => {
+    const sys = withAmd(fakeSys('AMD Radeon RX 9070 XT', 16, mon(2560, 1440, 200, true)));
+    sys.amdSettings = { ...sys.amdSettings, boostList: list, profiles: [profile] };
+    const p = E.buildProfile(game, gamedb.match(game), null, null, null, 'tr');
+    const r = E.recommend(p, E.context(sys, { gpu: sys.gpus[0], display: sys.displays[0] }, { lang: 'tr' }));
+    return { item: r.driver.items.find(i => i.id === 'boost'), change: r.driver.state.change };
+  };
+  const s = { boost: true, antiLag: true };
+  const xbox = row({ exe: 'bg3.exe', appid: null, dir: 'C:\\Program Files\\WindowsApps\\Larian.bg3_1.8.910.0_x64__x', s }, { id: 'xbox:bg3', source: 'xbox', name: "Baldur's Gate 3", installDir: 'C:\\XboxGames\\BG3\\Content', pkg: 'Larian.bg3', exe: 'bg3.exe' });
+  assert.strictEqual(xbox.item, undefined, 'Xbox sürümünde satır yok');
+  const steam = row({ exe: 'bg3.exe', appid: null, dir: 'C:\\Steam\\BG3\\bin', s }, { id: 'steam:1086940', source: 'steam', appid: '1086940', name: "Baldur's Gate 3", installDir: 'C:\\Steam\\BG3', exe: 'bg3.exe' });
+  assert.strictEqual(steam.item.state, 'change', 'Steam sürümünde satır var ve açık');
 });
 t('Süreç listesi: tasklist CSV', () => {
   const { parseTasklist } = require('../src/core/procs');

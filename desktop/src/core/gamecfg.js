@@ -1,6 +1,7 @@
 'use strict';
 // Oyunların kendi ayar dosyalarını okur (yalnızca okur, hiçbir şey yazmaz). Şu an tanınanlar:
-//   The Witcher 3 (Belgeler\The Witcher 3\dx12user.settings ya da user.settings),
+//   The Witcher 3 (Belgeler\The Witcher 3\dx12user.settings ya da user.settings; sayıların anlamı oyunun kendi menü
+//   tanımından okunur, engine/games/witcher3.js),
 //   Red Dead Redemption 2 (Belgeler\Rockstar Games\Red Dead Redemption 2\Settings\system.xml),
 //   Unreal Engine oyunları (Saved\Config\<platform>\GameUserSettings.ini).
 // Yalnızca anlamı kesin olan değerler çözülür (adı kendini anlatan açık/kapalı değerler, çözünürlük, Unreal'in belgelenmiş
@@ -11,6 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const rdr2 = require('./engine/games/rdr2');
+const witcher3 = require('./engine/games/witcher3');
 
 // Sonuç biçimi:
 // { kind, file, at (dosyanın kayıt zamanı), v: { res: {w,h}, display: 'fullscreen'|'borderless'|'windowed', vsync, cap
@@ -74,14 +76,28 @@ function upscalerText(v) {
 // ---------- The Witcher 3 ----------
 // [Viewport] Resolution="3440x1440", VSync=true|false, AMDAntiLag=0|1, FullScreenMode (sayı; anlamı doğrulanmadı)
 // [PostProcess] FSRFramegen=0|1, AAMode ve FSR2Quality (sayı; anlamı doğrulanmadı) · [Visuals] HdrEnabled · [Engine] LimitFPS
-function parseWitcher3(text) {
+// schema (oyunun menü tanımı) verilirse ekran modu, ölçekleyici, FPS sınırı ve bütün grafik ayarları da çözülür.
+const W3_UP = { Auto: 'auto', 'Native AA': 'naa', Quality: 'q', Balanced: 'b', Performance: 'p', 'Ultra Performance': 'up' };
+function w3Up(all) {
+  const aa = all && all.AAMode;
+  if (!aa) return undefined;
+  if (aa === 'Off' || aa === 'FXAA') return { kind: 'off' };
+  const [kind, q] = /FSR/.test(aa) ? ['fsr', all.FSRQuality] : /XeSS/.test(aa) ? ['xess', all.XESSQuality] : /DLSS/.test(aa) ? ['dlss', all.DLSSQuality] : [];
+  return kind && W3_UP[q] ? { kind, mode: W3_UP[q] } : undefined;
+}
+function parseWitcher3(text, schema) {
   const ini = iniParse(text);
   const vp = ini.Viewport || {}, pp = ini.PostProcess || {}, vis = ini.Visuals || {}, eng = ini.Engine || {};
   const m = /^(\d+)\s*x\s*(\d+)$/.exec(vp.Resolution || '');
   const lim = num(eng.LimitFPS);
+  const all = schema ? witcher3.readAll(ini, schema) : null;
+  const capVar = schema && schema.find(x => x.id === 'FPSLimit');
   return clean({
-    kind: 'witcher3',
+    kind: 'witcher3', all,
+    caps: capVar ? capVar.opts.map(o => o.n).filter(n => n > 0) : undefined,
     v: {
+      display: all ? all.Virtual_FullScreenMode : undefined,
+      up: w3Up(all),
       res: m ? resOf(+m[1], +m[2]) : undefined,
       vsync: bool(vp.VSync),
       latency: bool(vp.AMDAntiLag),
@@ -218,6 +234,14 @@ function locate(game, probe, e) {
   return null;
 }
 
+// Witcher 3'ün menü tanımı oyun klasöründedir; okunamazsa yalnızca adı açık değerler çözülür.
+function witcherSchema(dir) {
+  try {
+    const d = path.join(dir, 'bin', 'config', 'r4game', 'user_config_matrix', 'pc');
+    return ['display.xml', 'graphics.xml'].flatMap(f => witcher3.parseSchema(fs.readFileSync(path.join(d, f), 'utf8')));
+  } catch { return null; }
+}
+
 const PARSERS = { witcher3: parseWitcher3, rdr2: parseRdr2, unreal: parseUnreal };
 
 // Tek oyun. prev: önceki sonuç; dosya değişmediyse yeniden çözülmez.
@@ -228,7 +252,7 @@ function readGameConfig(game, probe, e, prev) {
   if (prev && prev.file === loc.file && prev.at === loc.at) return prev;
   try {
     const text = fs.readFileSync(loc.file, 'utf8').replace(/^﻿/, '');
-    const r = PARSERS[loc.kind](text);
+    const r = PARSERS[loc.kind](text, loc.kind === 'witcher3' && game.installDir ? witcherSchema(game.installDir) : undefined);
     return { ...r, file: loc.file, at: loc.at };
   } catch (err) {
     return { kind: loc.kind, file: loc.file, at: loc.at, error: err.message, v: {}, raw: {} };

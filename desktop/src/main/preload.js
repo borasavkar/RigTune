@@ -24,5 +24,6 @@ contextBridge.exposeInMainWorld('oar', {
   onProgress: on('progress'),
   onChanges: on('changes'),
   onNavigate: on('navigate'),
+  onQuiet: on('quiet'),
   onError: on('error'),
 });

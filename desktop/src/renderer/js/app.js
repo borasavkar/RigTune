@@ -103,10 +103,12 @@ function stateView(d, kind) {
 // karşılaştırılmayan öneriler (ön ayar, doku…) "Diğer öneriler"de, ipuçları en altta.
 function ingameView(g) {
   const r = g.rec, st = r.ingameState;
-  if (!st) return `${g.catalog ? '' : `<p class="muted-note">${esc(t('ig.noFile'))}</p>`}<div class="group-t">${esc(t('games.ingameGroup'))}</div>${rows(r.ingame)}`;
+  if (!st) return `${g.catalog || (r.gameSettings && r.gameSettings.covers) ? '' : `<p class="muted-note">${esc(t('ig.noFile'))}</p>`}<div class="group-t">${esc(t('games.ingameGroup'))}</div>${rows(r.ingame)}${gameSettingsView(r.gameSettings)}`;
   const items = r.ingame.filter(i => !i.tip), tips = r.ingame.filter(i => i.tip);
   const by = s => items.filter(i => i.state === s);
-  const ch = by('change'), un = by('unknown'), na = by('na'), ok = by('ok');
+  // Oyunun bütün ayarları listesindeki değişiklikler de en üstte toplanır; sayı, sekmedeki rozetle aynıdır.
+  const ch = [...by('change'), ...(r.gameSettings ? r.gameSettings.items.filter(i => i.state === 'change') : [])];
+  const un = by('unknown'), na = by('na'), ok = by('ok');
   const lines = [];
   if (g.running) lines.push(t('ig.running'));
   if (un.length) lines.push(t('ig.sumUnknown', { n: un.length }));
@@ -308,6 +310,7 @@ function copyText(g) {
   if (r.driver) { lines.push(`[${r.driver.app}]`); for (const i of r.driver.items) lines.push(`${i.state === 'change' ? '!' : '-'} ${i.k}${i.alt && i.alt !== i.k ? ` (${i.alt})` : ''}: ${i.v}${i.state === 'change' ? ` (${t('drv.now')}: ${i.cur})` : ''}`); }
   lines.push(`[${t('games.tabIngame')}]`);
   for (const i of r.ingame) lines.push(i.tip ? `- ${i.why}` : `${i.state === 'change' ? '!' : '-'} ${i.k}: ${i.v}${i.state === 'change' ? ` (${t('drv.now')}: ${i.cur})` : ''}`);
+  if (r.gameSettings) { lines.push(`[${r.gameSettings.title}]`); for (const i of r.gameSettings.items) lines.push(`${i.state === 'change' ? '!' : '-'} ${i.k}${i.alt ? ` (${i.alt})` : ''}: ${i.v}${i.state === 'change' ? ` (${t('drv.now')}: ${i.cur})` : ''}`); }
   return lines.join('\n');
 }
 
@@ -430,6 +433,7 @@ function settings() {
       <div class="srow"><div><b>${esc(t('settings.interval'))}</b><p>${esc(t('settings.intervalWhy'))}</p></div>
         <select data-setting="intervalMin">${[5, 15, 30, 60].map(m => `<option value="${m}" ${+s.intervalMin === m ? 'selected' : ''}>${esc(t('settings.minutes', { n: m }))}</option>`).join('')}</select></div>
       <div class="srow"><div><b>${esc(S.platform === 'darwin' ? t('settings.loginMac') : t('settings.loginWin'))}</b><p>${esc(t('settings.loginWhy'))}</p></div>${sw('openAtLogin', s.openAtLogin)}</div>
+      ${S.ctx.vendor === 'amd' && S.platform === 'win32' ? `<div class="srow"><div><b>${esc(t('settings.playHints'))}</b><p>${esc(t('settings.playHintsWhy'))}</p></div>${sw('playHints', s.playHints !== false)}</div>` : ''}
       <div class="srow"><div><b>${esc(t('settings.tray'))}</b><p>${esc(t('settings.trayWhy'))}</p></div>${sw('closeToTray', s.closeToTray)}</div>
     </section>
     <section class="glass">
@@ -510,7 +514,12 @@ $('#scanBtn').addEventListener('click', () => api.scan());
     else render();
   });
   api.onChanges(items => toast(t('toast.change'), items.map(i => i.text).slice(0, 3).join(' · ') + (items.length > 3 ? ` (+${items.length - 3})` : ''), I.history));
-  api.onNavigate(p => go(p));
+  api.onNavigate(p => { if (p && p.game) { UI.gameId = p.game; go(p.page); } else go(p); });
+  // Oyun açıkken ya da başka bir pencere öndeyken arka plan animasyonu durur (ekran kartını kullanmasın).
+  let quiet = false;
+  const calm = () => document.documentElement.classList.toggle('calm', quiet || !document.hasFocus());
+  api.onQuiet(q => { quiet = q; calm(); });
+  addEventListener('focus', calm); addEventListener('blur', calm); calm();
   api.onError(m => toast(t('toast.scanError'), m, I.alert));
   UI.progress = await api.progress();
   S = await api.state();

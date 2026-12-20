@@ -1,9 +1,12 @@
 'use strict';
 const { rdr2Settings } = require('./games/rdr2');
+const { bg3Settings } = require('./games/bg3');
+const { witcher3Settings } = require('./games/witcher3');
+const { commonSettings } = require('./games/common');
 // Oyun içi ayar önerileri: ekran modu, ön ayar, doku, ışın izleme, ölçekleyici, kare üretimi, gecikme, senkronizasyon, HDR.
 // Oyunun kendi ayar dosyası okunabildiyse (g.cfg, core/gamecfg.js) satırlara şu anki değer ve durum eklenir (compare).
 
-function ingame(g, c, L, need, pick, over) {
+function ingame(g, c, L, need, pick, over, hw) {
   const t = c.t;
   const S = [];
   const add = (id, v, cl, why) => S.push({ id, k: t('ingame.k.' + id), v, c: cl, why });
@@ -61,9 +64,23 @@ function ingame(g, c, L, need, pick, over) {
   else if (hdr.supported) add('hdr', off, 'off', t('ingame.hdr.off'));
   if (rk) add('blur', off, 'off', t('ingame.blur'));
   for (const tip of g.tips || []) S.push({ id: 'tip', k: t('ingame.k.tip'), v: '—', c: 'set', why: tip, tip: true });
-  // Oyuna özel bütün ayarlar (şimdilik Red Dead Redemption 2)
-  const game = g.cfg && !g.cfg.error && g.cfg.kind === 'rdr2' && g.cfg.all ? rdr2Settings(g.cfg, c, L, need) : null;
-  return { items: S, state: compare(S, g, c, need, pick), game };
+  const cfg = g.cfg && !g.cfg.error ? g.cfg : null;
+  // Oyunun menüsünde sınırın alabileceği değerler belliyse (ör. Witcher 3: en çok 144) ve önerilen sınır aralarında yoksa
+  // oyunda "Sınırsız" seçilir; sınırı sürücüdeki genel sınırlayıcı koyar.
+  const row = S.find(i => i.id === 'fpsCap');
+  if (cfg && cfg.caps && cap.cap && !cfg.caps.includes(cap.cap)) {
+    row.v = t('eng.v.unlimited'); row.noMenu = true;
+    row.why = t('ingame.capMenu', { n: cap.cap, max: Math.max(...cfg.caps) }) + (c.vendor === 'amd' ? t('ingame.capMenuAmd', { n: cap.cap }) : t('ingame.capMenuOther'));
+  }
+  // Oyunun menüsündeki bütün grafik ayarları: kendi listesi olan oyunlar (RDR2, BG3, Witcher 3), diğerlerinde ortak liste.
+  const is = (name, id) => String(g.steamId || g.appid || '') === id || g.dbName === name;
+  let game;
+  if (is('Red Dead Redemption 2', '1174180')) game = cfg && cfg.kind === 'rdr2' && cfg.all ? rdr2Settings(cfg, c, L, need) : commonSettings(g, c, L, need);
+  else if (is("Baldur's Gate 3", '1086940')) game = bg3Settings(c, L, need, pick, !!(hw && hw.disk && hw.disk.kind === 'hdd'));
+  else if (is('The Witcher 3: Wild Hunt — Remastered', '292030')) game = witcher3Settings(cfg && cfg.kind === 'witcher3' ? cfg : null, c, L);
+  else game = commonSettings(g, c, L, need);
+  const items = game.covers ? S.filter(i => !game.covers.includes(i.id)) : S;
+  return { items, state: compare(items, g, c, need, pick), game };
 }
 
 // Satırlara oyunun ayar dosyasındaki değeri (cur) ve durumu (state) ekler; engine/amd.js'deki compare ile aynı anlamlar:
@@ -116,6 +133,7 @@ function compare(S, g, c, need, pick) {
         if (v.cap === undefined) { r = [null, undefined]; break; }
         const cur = v.cap === 0 ? t('eng.v.unlimited') : t('eng.v.fps', { n: v.cap });
         const n = pick.cap.cap;
+        if (i.noMenu) { r = [cur, v.cap === 0]; break; }
         if (n == null) { r = [cur, null]; break; }
         const inTol = v.cap > 0 && v.cap <= n && v.cap >= n - 4;
         // Oyunda sınır yoksa (ya da öneriden yüksekse) Adrenalin'deki Kare Hızı Hedef Kontrolü (FRTC) öneriye uygunsa yeter.

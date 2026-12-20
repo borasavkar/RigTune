@@ -5,6 +5,7 @@
 // adlı exe'si (ör. launcher.exe) oyunla karıştırılmaz. Yol okunamazsa (korumalı süreç) ad yalnızca tek bir oyuna aitse kabul edilir.
 const { execFile } = require('child_process');
 const path = require('path');
+const { pkgOf } = require('./detect/amd-settings');
 
 const run = (file, args, timeout = 8000) => new Promise((res) => {
   execFile(file, args, { windowsHide: true, timeout, maxBuffer: 8 << 20 }, (err, out) => res(err ? null : String(out)));
@@ -39,6 +40,21 @@ async function procPaths(pids) {
 
 const norm = p => path.normalize(p).toLowerCase().replace(/[\\/]+$/, '') + path.sep;
 
+// Çalışan exe'nin yolu hangi oyuna ait: oyunun klasörü ya da (Xbox / Microsoft Store) paket adı. Xbox oyunu XboxGames\…\Content
+// altında kuruludur ama WindowsApps\<paket>_<sürüm>_… yolundan çalışır (20 Aralık 2026: BG3 açıkken algılanmıyordu).
+function gameOfPath(full, games) {
+  const f = norm(full);
+  const hit = games.filter(g => g.installDir && f.startsWith(norm(g.installDir))).sort((a, b) => b.installDir.length - a.installDir.length)[0];
+  if (hit) return hit.id;
+  const k = pkgOf(full);
+  const x = k && games.find(g => g.pkg && String(g.pkg).toLowerCase() === k.name);
+  return x ? x.id : null;
+}
+
+// Adrenalin uygulaması (RadeonSoftware.exe) açık mı; son süreç listesinden. FPS'i o ölçer. null: henüz bilinmiyor.
+let adrenalin = null;
+const adrenalinOn = () => adrenalin;
+
 // pidCache: PID → oyun kimliği ya da null (oyuna ait değil); çağrılar arasında saklanır, ölen süreçler silinir.
 async function runningGames(games, probes, pidCache) {
   if (process.platform !== 'win32') return null;
@@ -54,17 +70,17 @@ async function runningGames(games, probes, pidCache) {
   }
   const procs = await listProcs();
   if (!procs) return null;
+  adrenalin = procs.some(p => p.name === 'radeonsoftware.exe');
   const alive = new Set(procs.map(p => p.pid));
   for (const pid of [...pidCache.keys()]) if (!alive.has(pid)) pidCache.delete(pid);
   const cand = procs.filter(p => byName.has(p.name));
   const fresh = cand.filter(p => !pidCache.has(p.pid));
   if (fresh.length) {
     const paths = await procPaths(fresh.map(p => p.pid));
-    const dirs = games.filter(g => g.installDir).map(g => [norm(g.installDir), g.id]).sort((a, b) => b[0].length - a[0].length);
     for (const p of fresh) {
       const full = paths[p.pid];
       let id = null;
-      if (full) { const hit = dirs.find(([d]) => norm(full).startsWith(d)); id = hit ? hit[1] : null; } else {
+      if (full) id = gameOfPath(full, games); else {
         const ids = byName.get(p.name);
         id = ids.size === 1 ? [...ids][0] : null;
       }
@@ -76,4 +92,9 @@ async function runningGames(games, probes, pidCache) {
   return out;
 }
 
-module.exports = { runningGames, parseTasklist, listProcs };
+// Süreç yaşıyor mu? Yeni süreç başlatmadan sorulur (sinyal 0); erişim reddedilirse (hile koruması) süreç vardır.
+function isAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+module.exports = { adrenalinOn, gameOfPath, isAlive, runningGames, parseTasklist, listProcs };

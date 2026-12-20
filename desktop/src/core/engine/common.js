@@ -43,6 +43,10 @@ function buildProfile(game, db, probe, meta, ov, lang = 'tr') {
     dbName: db ? db.n : null,
     // Sürücü uygulamasındaki oyun profilini bulmak için (klasör ve Steam numarası)
     dir: game.installDir || null, appid: game.appid || (db && db.ids && db.ids.steam) || null, exe: game.exe || null,
+    // Radeon Boost satırının varlığı için: oyunun exe'leri ve (yalnızca Steam'den kuruluysa) Steam numarası
+    exes: (probe && probe.exes) || [], steamId: game.source === 'steam' ? game.appid : null,
+    // Oyun bu bilgisayarda açılabilir mi (hazır liste ve erişilemeyen diskteki oyunlar hariç)
+    playable: !!game.installDir && game.accessible !== false && game.source !== 'db',
     // Xbox oyunlarında paket adı ve sürümü (Adrenalin profili WindowsApps yolundan eşleşir)
     pkg: game.pkg || null, version: game.version || null,
     t, y: clamp(+y, 1, 4), f,
