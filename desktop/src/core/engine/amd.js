@@ -43,7 +43,7 @@ function amd(g, c, L, need) {
   const xessAlt = g.xs ? t('amd.up.xessAlt') : '';
   if (f === 'fsr4') {
     if (ml) up = need ? [inGame('FSR 4'), 'set', t('amd.up.fsr4Ml')] : [t('amd.up.fsr4Native'), 'set', t('amd.up.fsr4MlNative')];
-    else up = need ? [inGame('FSR'), 'set', t('amd.up.fsr4NoMl')] : [NATIVE, 'off', perfOk];
+    else up = need ? [inGame('FSR'), 'set', mlMaybe ? t('amd.up.fsr4Maybe') : t('amd.up.fsr4NoMl')] : [NATIVE, 'off', perfOk];
   } else if (f === 'fsr31') {
     if (ml) up = need ? [inGameB('FSR 3.1'), 'set', t('amd.up.fsr31Ml')] : [t('amd.up.fsr31Native'), 'set', t('amd.up.fsr31MlNative')];
     else if (mlMaybe) up = need ? [inGameB('FSR 3.1'), 'set', t('amd.up.fsr31Maybe') + xessAlt] : [NATIVE, 'off', perfOk];
@@ -69,7 +69,7 @@ function amd(g, c, L, need) {
     const maybe = maybe0 && !isOn;
     add('fsrUp', isOn ? on : maybe ? t('amd.fsrUp.maybeV') : f === 'fsr4' ? t('amd.fsrUp.notNeededV') : t('eng.v.unsupported'), isOn ? 'on' : maybe ? 'warn' : 'off',
       isOn ? t('amd.fsrUp.on')
-        : maybe ? (mlMaybe ? t('amd.fsrUp.maybeRdna3') : t('amd.fsrUp.maybe'))
+        : maybe ? (mlMaybe ? t('amd.fsrUp.maybeOlder') : t('amd.fsrUp.maybe'))
           : f === 'fsr4' ? t('amd.fsrUp.fsr4') : t('amd.fsrUp.old'), isOn ? true : null);
   } else {
     add('fsrUp', t('eng.v.cardNo'), 'off', t('amd.fsrUp.noCard'));

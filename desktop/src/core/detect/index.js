@@ -22,7 +22,12 @@ async function rawWindows() {
 }
 
 function nvidiaDriver(v) {
-  // 32.0.15.8129 → 581.29
+  // 32.0.15.8129 → 581.29. Son bölümün başındaki sıfırlar yazılmaz (32.0.16.512 → 605.12).
+  const p = String(v || '').trim().split('.');
+  if (p.length === 4 && /^\d{2,}$/.test(p[2]) && /^\d{1,4}$/.test(p[3])) {
+    const x = p[2].slice(-1) + p[3].padStart(4, '0');
+    return `${x.slice(0, 3)}.${x.slice(3)}`;
+  }
   const d = String(v || '').replace(/\./g, '');
   if (d.length < 5) return null;
   const t = d.slice(-5);
@@ -296,13 +301,14 @@ async function detectSystem() {
   return detectLinux();
 }
 
-// Oyun için kullanılacak ekran kartı ve monitör: ayarda seçilmişse o, yoksa en güçlü kart ve en hızlı monitör.
+// Oyun için kullanılacak ekran kartı ve monitör: ayarda seçilmişse o, yoksa en güçlü kart ve Windows'un birincil
+// monitörü (oyunlar varsayılan olarak onda açılır); birincil o karta bağlı değilse en yüksek yenileme hızlı olan.
 function pickPrimary(sys, settings) {
   const real = sys.gpus.filter(g => !g.virtual);
   const gpu = real.find(g => settings && g.id === settings.gpuId) || real.slice().sort((a, b) => b.score - a.score)[0] || sys.gpus[0] || null;
   const ds = sys.displays.slice();
   const display = ds.find(d => settings && d.id === settings.displayId)
-    || ds.filter(d => !gpu || !d.adapter || d.adapter === gpu.name).sort((a, b) => (b.maxHz - a.maxHz) || (b.primary - a.primary) || (b.native ? b.native.w * b.native.h : 0) - (a.native ? a.native.w * a.native.h : 0))[0]
+    || ds.filter(d => !gpu || !d.adapter || d.adapter === gpu.name).sort((a, b) => (!!b.primary - !!a.primary) || (b.maxHz - a.maxHz) || (b.native ? b.native.w * b.native.h : 0) - (a.native ? a.native.w * a.native.h : 0))[0]
     || ds[0] || null;
   return { gpu, display };
 }

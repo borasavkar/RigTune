@@ -49,6 +49,8 @@ const MODELS = [
   [/Core.*Ultra\s*\d\s*2\d{2}V/i, 'LunarLake'],
   [/Core.*Ultra\s*\d\s*2\d{2}/i, 'ArrowLake'],
   [/Core.*Ultra\s*\d\s*1\d{2}/i, 'MeteorLake'],
+  // Ultra olmayan Core 1xxU ve 2xxU/H dizüstü modelleri (ör. Core 7 150U, Core 5 210H)
+  [/\bCore\s+[357]\s+1\d{2}U\b|\bCore\s+[3579]\s+2\d{2}[UH]\b/i, 'RaptorLakeR'],
   [/Snapdragon.*X/i, 'Oryon'],
 ];
 

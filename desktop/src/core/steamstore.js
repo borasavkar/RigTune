@@ -2,10 +2,10 @@
 // Veritabanında olmayan oyunlar için Steam mağazasından tür ve önerilen sistem gereksinimi (isteğe bağlı, internet gerekir).
 // Gönderilen tek bilgi Steam uygulama numarası ya da oyun adıdır.
 const gpudb = require('./gpudb');
-const { clamp } = require('./util');
+const { clamp, normLoose } = require('./util');
 
 // Önbellekteki mağaza bilgisinin biçim sürümü. 2: bellek ve SSD gereksinimi eklendi; eski kayıtlar yeniden alınır.
-const META_V = 2;
+const META_V = 3;
 
 async function getJson(url, ms = 8000) {
   const ac = new AbortController();
@@ -66,19 +66,30 @@ function classify(d) {
   return { name: d.name, t, y: clamp(y, 1, 4), year, genres: (d.genres || []).map(g => g.description), recGpuScore: rec, ...parseReq(d.pc_requirements), v: META_V, at: Date.now() };
 }
 
+// Adla aramada ilgisiz sonuç alınmaz (ör. "RAVEN2" → "Mystery Solitaire. The Black Raven 2"). Aranan adın bütün sözcükleri
+// aynı başlangıçla bulunmalı; en çok iki ek sözcük olabilir (ör. "The Final Cut").
+function nameMatches(query, cand) {
+  const a = normLoose(query), b = normLoose(cand);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const words = s => s.replace(/([a-z])(\d)/g, '$1 $2').split(/\s+/).filter(w => w && !/^(the|of|and|a|an)$/.test(w));
+  const wa = words(a), wb = words(b);
+  return !!wa.length && wa[0] === wb[0] && wb.length <= wa.length + 2 && wa.every(w => wb.includes(w));
+}
+
 async function lookup(game) {
   let appid = game.appid;
   if (!appid && game.name) {
     const s = await getJson(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(game.name)}&l=english&cc=us`);
-    const item = (s.items || [])[0];
-    if (!item) return { none: true, at: Date.now() };
+    const item = (s.items || []).slice(0, 5).find(x => x && nameMatches(game.name, x.name));
+    if (!item) return { none: true, v: META_V, at: Date.now() };
     appid = String(item.id);
   }
-  if (!appid) return { none: true, at: Date.now() };
+  if (!appid) return { none: true, v: META_V, at: Date.now() };
   const j = await getJson(`https://store.steampowered.com/api/appdetails?appids=${appid}&l=english&cc=us`);
   const e = j && j[appid];
-  if (!e || !e.success || !e.data) return { none: true, at: Date.now() };
+  if (!e || !e.success || !e.data) return { none: true, v: META_V, at: Date.now() };
   return { ...classify(e.data), appid };
 }
 
-module.exports = { lookup, classify, recGpuScore, parseReq, META_V };
+module.exports = { lookup, classify, recGpuScore, parseReq, nameMatches, META_V };

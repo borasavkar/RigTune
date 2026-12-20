@@ -42,7 +42,7 @@ t('VDF: kaçış karakterleri ve iç içe bloklar', () => {
   assert.strictEqual(v.libraryfolders['0'].path, 'C:\\Program Files (x86)\\Steam');
   assert.strictEqual(v.libraryfolders['0'].apps['730'], '123');
 });
-t('NVIDIA sürücü sürümü çevirisi', () => { assert.strictEqual(nvidiaDriver('32.0.15.8129'), '581.29'); assert.strictEqual(nvidiaDriver('32.0.15.9597'), '595.97'); });
+t('NVIDIA sürücü sürümü çevirisi', () => { assert.strictEqual(nvidiaDriver('32.0.15.8129'), '581.29'); assert.strictEqual(nvidiaDriver('32.0.15.9597'), '595.97'); assert.strictEqual(nvidiaDriver('32.0.16.512'), '605.12', 'baştaki sıfır yazılmaz'); });
 t('Sürüm karşılaştırma', () => { assert.strictEqual(cmpVer('26.8.1', '26.9.2'), -1); assert.strictEqual(cmpVer('26.10.1', '26.9.2'), 1); assert.strictEqual(cmpVer('595.97', '595.97'), 0); });
 t('Bellek etiket hızı tahmini', () => {
   assert.strictEqual(ramInfo([{ size: 16e9, configured: 4800, part: 'F5-6000J3038F16G' }]).rated, 6000);
@@ -90,8 +90,8 @@ function recFor(sys, gameName, probe, goal = 'denge', lang = 'tr') {
 const item = (list, k) => { const i = list.find(x => x.k === k); assert.ok(i, `"${k}" yok`); return i; };
 
 console.log('AMD (taşınan kurallar)');
-t('RX 9070 XT · 1440p 165 Hz · Cyberpunk: FSR Upscaling açık, oyun içi kare üretimi', () => {
-  const { r } = recFor(fakeSys('AMD Radeon RX 9070 XT', 16, mon(2560, 1440, 165, true)), 'Cyberpunk 2077');
+t('RX 9070 XT · 1440p 165 Hz · Spider-Man 2: FSR Upscaling açık, oyun içi kare üretimi', () => {
+  const { r } = recFor(fakeSys('AMD Radeon RX 9070 XT', 16, mon(2560, 1440, 165, true)), "Marvel's Spider-Man 2");
   assert.strictEqual(item(r.driver.items, 'AMD FSR Yükseltme').v, 'Etkin');
   assert.strictEqual(item(r.ingame, 'Kare üretimi (oyun içi)').c, 'on');
   assert.strictEqual(item(r.driver.items, 'AMD Fluid Motion Frames 2.1').v, 'Devre dışı');
@@ -107,9 +107,11 @@ t('CS2: rekabetçi → FPS sınırsız, AFMF kapalı, keskinlik %50', () => {
   assert.strictEqual(item(r.driver.items, 'AMD Fluid Motion Frames 2.1').v, 'Devre dışı');
   assert.strictEqual(item(r.driver.items, 'Radeon Image Sharpening 2').v, 'Etkin · Netlik %50');
 });
-t('RX 6700 XT: FSR Upscaling desteklenmez, AFMF var, ML kare üretimi satırı yok', () => {
+t('RX 6700 XT: FSR Upscaling sürücüye bağlı, AFMF var, ML kare üretimi satırı yok; RX 5700 XT\'de desteklenmez', () => {
   const { r } = recFor(fakeSys('AMD Radeon RX 6700 XT', 12, mon(2560, 1440, 144, true)), 'Cyberpunk 2077');
-  assert.strictEqual(item(r.driver.items, 'AMD FSR Yükseltme').v, 'Kartın desteklemiyor');
+  assert.strictEqual(item(r.driver.items, 'AMD FSR Yükseltme').v, 'Anahtar çıkarsa aç');
+  const old = recFor(fakeSys('AMD Radeon RX 5700 XT', 8, mon(2560, 1440, 144, true)), 'Cyberpunk 2077').r;
+  assert.strictEqual(item(old.driver.items, 'AMD FSR Yükseltme').v, 'Kartın desteklemiyor');
   assert.ok(!r.driver.items.some(i => i.id === 'fsrFg'));
   assert.ok(r.L >= 3, 'zayıf kartta yük seviyesi yükselmeli');
 });
@@ -699,7 +701,8 @@ t('Unreal oyununda ölçekleyici, ekran modu ve FPS sınırı karşılaştırıl
   const sys = withAmd(fakeSys('AMD Radeon RX 9070 XT', 16, mon(3440, 1440, 144, true, 418)));
   const c = E.context(sys, { gpu: sys.gpus[0], display: sys.displays[0] }, { lang: 'tr' });
   const g = { id: 'h', name: 'Hogwarts Legacy', source: 'steam', installDir: 'C:\\Games\\Hogwarts Legacy' };
-  const p = E.buildProfile(g, gamedb.match(g), { engine: 'Unreal Engine 4.27', antiCheat: [], fsr: 'fsr2' }, null, null, 'tr');
+  const p = E.buildProfile(g, gamedb.match(g), { engine: 'Unreal Engine 4.27', antiCheat: [] }, null, { f: 'fsr2', }, 'tr');
+  p.fg = 0;
   p.cfg = gamecfg.parseUnreal('[S]\nUpscaleMode=AMD_FSR2_Balanced\nResolutionSizeX=3440\nResolutionSizeY=1440\nFullscreenMode=2\nFrameRateLimit=180.000000\nbUseVSync=False\n');
   const r = E.recommend(p, c);
   assert.ok(r.need, 'bu oyunda ölçekleyici öneriliyor');
@@ -887,9 +890,94 @@ t('Radeon Boost yalnızca sürücünün listesindeki oyunda önerilir (BG3 Xbox 
   const steam = row({ exe: 'bg3.exe', appid: null, dir: 'C:\\Steam\\BG3\\bin', s }, { id: 'steam:1086940', source: 'steam', appid: '1086940', name: "Baldur's Gate 3", installDir: 'C:\\Steam\\BG3', exe: 'bg3.exe' });
   assert.strictEqual(steam.item.state, 'change', 'Steam sürümünde satır var ve açık');
 });
+t('AMD listesi: FSR Yükseltme 4.1 desteği karta göre; dahili birimlerden yalnızca Ryzen AI Max ve AI 9', () => {
+  const f = n => gpudb.lookup(n, '', 0).features.fsrML;
+  assert.deepStrictEqual(['AMD Radeon RX 9050', 'AMD Radeon RX 7600', 'AMD Radeon RX 6600', 'AMD Radeon(TM) 890M Graphics', 'AMD Radeon(TM) 8060S Graphics'].map(f), [true, 'driver', 'driver', 'driver', 'driver']);
+  assert.deepStrictEqual(['AMD Radeon(TM) 780M Graphics', 'AMD Radeon(TM) 680M Graphics', 'AMD Radeon RX 5700 XT'].map(f), [undefined, undefined, undefined]);
+  assert.strictEqual(gpudb.lookup('AMD Radeon RX 9050', '', 0).archKey, 'RDNA4');
+});
+t('Otomatik monitör Windows ana monitörüdür; ayarda seçilen monitör önceliklidir', () => {
+  const { pickPrimary } = require('../src/core/detect');
+  const ds = [{ id: 'hizli', maxHz: 200, primary: false, adapter: 'A' }, { id: 'ana', maxHz: 180, primary: true, adapter: 'A' }];
+  const sys = { gpus: [{ id: 'g', name: 'A', score: 100 }], displays: ds };
+  assert.strictEqual(pickPrimary(sys, {}).display.id, 'ana');
+  assert.strictEqual(pickPrimary(sys, { displayId: 'hizli' }).display.id, 'hizli');
+  assert.strictEqual(pickPrimary({ ...sys, displays: ds.map(d => ({ ...d, primary: undefined })) }, {}).display.id, 'hizli');
+  assert.strictEqual(pickPrimary({ ...sys, displays: [ds[0], { ...ds[1], adapter: 'B' }] }, {}).display.id, 'hizli', 'ana monitör başka karta bağlı');
+});
+t('Işın izlemesi olmayan oyunda satır yok; path tracing yalnızca olan oyunda anlatılır', () => {
+  const sys = fakeSys('AMD Radeon RX 9070 XT', 16, mon(1920, 1080, 144, true));
+  const rt = n => { const i = recFor(sys, n).r.ingame.find(x => x.id === 'rt'); return i && i.why; };
+  assert.strictEqual(rt('God of War Ragnarök'), undefined);
+  assert.ok(!/Path tracing/.test(rt('Forza Horizon 5')));
+  assert.ok(/Path tracing/.test(rt('Resident Evil Requiem')));
+});
+t('FSR SDK 2: yalnızca kare üretimi kütüphanesi olan oyun FSR 4 sayılmaz; strateji motoru türü belirler', () => {
+  const p = x => E.buildProfile({ id: 'x', name: 'Bilinmeyen Oyun' }, null, { antiCheat: [], ...x }, null, null, 'tr');
+  assert.strictEqual(p({ fsr: 'fsr31', ffxSdk2: true }).f, 'fsr31');
+  assert.strictEqual(p({ fsr: 'fsr31', ffxSdk2: true, ffxSdk2Up: true }).f, 'fsr4');
+  assert.deepStrictEqual([p({ engine: 'Clausewitz / Jomini' }).t, p({}).t], ['haf', 'aks']);
+});
+t('Mağazada adla arama ilgisiz oyunu almaz', () => {
+  const { nameMatches } = require('../src/core/steamstore');
+  assert.ok(!nameMatches('RAVEN2', 'Mystery Solitaire. The Black Raven 2'));
+  assert.ok(!nameMatches('Civilization VI', "Sid Meier's Civilization V"));
+  assert.ok(nameMatches('Disco Elysium', 'Disco Elysium - The Final Cut'));
+  assert.ok(nameMatches('Call of Duty: Modern Warfare 4', 'Call of Duty®: Modern Warfare® 4'));
+});
+t('İşlemci: Ultra olmayan Core 1xxU ve 2xxH', () => {
+  for (const n of ['Intel(R) Core(TM) 7 150U', 'Intel(R) Core(TM) 5 210H']) assert.strictEqual(cpudb.lookup(n).arch, 'Raptor Lake Refresh', n);
+  assert.strictEqual(cpudb.lookup('Intel(R) Core(TM) Ultra 7 155U').arch, 'Meteor Lake');
+});
+t('Sürücü kökü eklenince başlatıcı ve sistem klasörleri oyun sanılmaz; oyun içindeki "Windows" klasörü taranır', () => {
+  const { scanFolder } = require('../src/core/libraries/folders');
+  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigtune-kok-'));
+  const put = (...p) => { const f = path.join(root, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); };
+  try {
+    put('SteamLibrary', 'steamapps', 'x.exe'); put('Windows', 'notepad.exe'); put('Oyunum', 'Windows', 'Oyunum.exe'); put('arac.exe');
+    assert.deepStrictEqual(scanFolder(root, true).map(g => g.name), ['Oyunum']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+t('Playnite: kaldırılan oyun listelenmez, takılı olmayan sürücüdeki oyun kalır', () => {
+  const { scanPlaynite } = require('../src/core/libraries/playnite');
+  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigtune-pn-'));
+  try {
+    const off = ['Z', 'Y', 'X', 'W', 'V', 'Q'].map(x => x + ':\\').find(x => !fs.existsSync(x));
+    const games = [{ id: 1, name: 'Var', installDir: root }, { id: 2, name: 'Silinmis', installDir: path.join(root, 'yok') }];
+    if (off && process.platform === 'win32') games.push({ id: 3, name: 'Harici', installDir: off + 'Oyun' });
+    fs.mkdirSync(path.join(root, 'RigTune'));
+    fs.writeFileSync(path.join(root, 'RigTune', 'playnite-games.json'), JSON.stringify({ games }));
+    assert.deepStrictEqual(scanPlaynite({ appData: root }, {}, {}).map(g => [g.name, g.accessible]), games.length === 3 ? [['Var', true], ['Harici', false]] : [['Var', true]]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+const asyncTests = (async () => {
+  const { probeGame } = require('../src/core/probe');
+  const { scanLibraries } = require('../src/core/libraries');
+  const run = async (name, files, check) => {
+    const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigtune-motor-'));
+    try {
+      for (const [f, body] of Object.entries(files)) { const p = path.join(root, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); }
+      const r = await check(root);
+      t(name, r);
+    } catch (e) { t(name, () => { throw e; }); } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  };
+  const engine = (name, files, want) => run(name, files, async root => { const p = await probeGame(root); return () => assert.strictEqual(p.engine, want); });
+  await engine('Motor: Wwise ses bankası (.pck) Godot sanılmaz', { 'a.pck': 'AKPK....' }, null);
+  await engine('Motor: Godot paketi GDPC ile tanınır', { 'a.pck': 'GDPC....' }, 'Godot');
+  await engine('Motor: alt klasördeki yardımcı program oyunun motorunu değiştirmez (Bannerlord)', { 'Launcher/ui/UnityPlayer.dll': 'x', 'bin/TaleWorlds.MountAndBlade.dll': 'x' }, 'TaleWorlds');
+  await run('Kütüphane: aynı oyunun erişilebilen kopyası kullanılır, kaynak bir kez yazılır', { 'RigTune/playnite-games.json': '', 'Oyunlar/Deneme Oyunu/oyun.exe': 'x' }, async root => {
+    const dir = path.join(root, 'Oyunlar', 'Deneme Oyunu');
+    fs.writeFileSync(path.join(root, 'RigTune', 'playnite-games.json'), JSON.stringify({ games: [{ id: 1, name: 'Deneme Oyunu', installDir: dir }, { id: 2, name: 'Deneme Oyunu', installDir: root }] }));
+    const lib = await scanLibraries({ appData: root, drives: [] }, {}, { folders: [path.join(root, 'Oyunlar')] });
+    const g = lib.games.filter(x => x.name === 'Deneme Oyunu');
+    return () => { assert.strictEqual(g.length, 1); assert.deepStrictEqual(g[0].alsoIn, ['folder']); assert.strictEqual(g[0].installDir, dir); };
+  });
+})();
 t('Süreç listesi: tasklist CSV', () => {
   const { parseTasklist } = require('../src/core/procs');
   assert.deepStrictEqual(parseTasklist('"System Idle Process","0","Services","0","8 K"\r\n"witcher3.exe","29688","Console","1","2.342.852 K"\r\n'), [{ name: 'system idle process', pid: 0 }, { name: 'witcher3.exe', pid: 29688 }]);
 });
-console.log(`\n${pass} geçti, ${fail} kaldı`);
-process.exit(fail ? 1 : 0);
+asyncTests.then(() => {
+  console.log(`\n${pass} geçti, ${fail} kaldı`);
+  process.exit(fail ? 1 : 0);
+});

@@ -22,18 +22,20 @@ function buildProfile(game, db, probe, meta, ov, lang = 'tr') {
   ov = ov || {};
   probe = probe && !probe.error ? probe : null;
   const est = {};
+  const eng = (probe && probe.engine) || '';
+  const strategyEngine = /Jomini|Clausewitz|TaleWorlds/i.test(eng);
   let t = ov.t || (db && db.t) || (meta && meta.t);
-  if (!t) { t = probe && probe.antiCheat && probe.antiCheat.length ? 'koop' : 'aks'; est.t = true; }
+  if (!t) { t = strategyEngine ? 'haf' : probe && probe.antiCheat && probe.antiCheat.length ? 'koop' : 'aks'; est.t = true; }
   else if (!ov.t && !(db && db.t)) est.t = 'mağaza';
   let y = ov.y || (db && db.y) || (meta && meta.y);
   if (!y) {
     est.y = true;
-    const e = (probe && probe.engine) || '';
-    y = /Jomini|Clausewitz|TaleWorlds/i.test(e) ? 1 : (probe && (probe.dlssRR || probe.dlssFG)) || /Unreal Engine 5/.test(e) ? 3 : 2;
+    y = strategyEngine ? 1 : (probe && (probe.dlssRR || probe.dlssFG)) || /Unreal Engine 5/.test(eng) ? 3 : 2;
   } else if (!ov.y && !(db && db.y)) est.y = 'mağaza';
   // FSR: dosyalarda veritabanındakinden yeni sürüm varsa (oyun güncellenmiş) dosya kazanır.
+  // FSR SDK 2'nin yalnızca kare üretimi kütüphanesi bulunan oyun FSR 4 ölçekleyicisi içeriyor sayılmaz.
   let f = db && db.f;
-  const pf = probe ? (probe.ffxSdk2 ? 'fsr4' : probe.fsr) : null;
+  const pf = probe ? (probe.ffxSdk2Up ? 'fsr4' : probe.fsr) : null;
   if (pf && (!f || FSR_RANK[pf] > FSR_RANK[f])) f = pf;
   if (ov.f) f = ov.f;
   if (!f) f = '?';
@@ -55,7 +57,7 @@ function buildProfile(game, db, probe, meta, ov, lang = 'tr') {
     c60: (ov.c60 != null ? ov.c60 : db && db.c60) ? 1 : 0,
     ac,
     dl: !!((db && db.dl) || (probe && probe.dlss)), dlVer: probe ? probe.dlssVersion : null,
-    dfg: !!((db && db.dfg) || (probe && probe.dlssFG)), rr: !!(probe && probe.dlssRR),
+    dfg: !!((db && db.dfg) || (probe && probe.dlssFG)), rr: !!((db && db.rr) || (probe && probe.dlssRR)),
     rx: !!((db && db.rx) || (probe && probe.reflex)),
     xs: !!((db && db.xs) || (probe && probe.xess)), xsMajor: probe ? probe.xessMajor : null, xfg: !!(probe && probe.xessFG), xll: !!(probe && probe.xell),
     eng: probe ? probe.engine : null, rt: db && db.rt,

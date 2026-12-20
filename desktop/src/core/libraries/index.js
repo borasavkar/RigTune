@@ -40,8 +40,13 @@ async function scanLibraries(hints, sys, settings) {
     const nk = g.name ? normLoose(g.name) : null;
     const prev = (dk && byDir.get(dk)) || (nk && byName.get(nk));
     if (prev) {
-      (prev.alsoIn = prev.alsoIn || []).push(g.source);
-      if (!prev.installDir && g.installDir) { prev.installDir = g.installDir; prev.accessible = g.accessible; }
+      prev.alsoIn = prev.alsoIn || [];
+      if (g.source !== prev.source && !prev.alsoIn.includes(g.source)) prev.alsoIn.push(g.source);
+      // Önceki kaydın klasörü yoksa ya da erişilemiyorsa (ör. takılı olmayan disk) erişilebilen kopyanın bilgileri kullanılır.
+      if (g.installDir && (!prev.installDir || (!prev.accessible && g.accessible))) {
+        Object.assign(prev, { installDir: g.installDir, accessible: g.accessible, exe: g.exe || null, pkg: g.pkg || null, version: g.version || null });
+        if (dk) byDir.set(dk, prev);
+      }
       if (!prev.image && g.image) prev.image = g.image;
       if (!prev.lastPlayed && g.lastPlayed) prev.lastPlayed = g.lastPlayed;
       continue;

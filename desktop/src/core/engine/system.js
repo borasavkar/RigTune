@@ -51,7 +51,7 @@ function vendorGlobal(sys, c) {
     };
     if (F.rsr) tog('rsr', false, t('global.amd.g.rsr'));
     if (F.afmf) tog('afmf', false, t('global.amd.g.afmf'));
-    if (F.fsrML === true) tog('fsrUp', true, t('global.amd.g.fsrUp'));
+    if (F.fsrML) tog('fsrUp', true, t('global.amd.g.fsrUp'));
     if (F.fsrMLFG) tog('fsrFg', true, t('global.amd.g.fsrFg'));
     tog('antiLag', true, t('global.amd.g.antiLag'));
     tog('boost', false, t('global.amd.g.boost'));

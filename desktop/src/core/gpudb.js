@@ -5,7 +5,12 @@
 const ARCH = {
   RDNA4: { vendor: 'amd', label: 'RDNA 4', fsrML: true, fsrMLFG: true, rayRegen: true, afmf: true, antiLag2: true, hyprRx: true, rsr: true, rt: 3 },
   RDNA3: { vendor: 'amd', label: 'RDNA 3', fsrML: 'driver', afmf: true, antiLag2: true, hyprRx: true, rsr: true, rt: 2 },
-  RDNA2: { vendor: 'amd', label: 'RDNA 2', afmf: true, antiLag2: true, rsr: true, rt: 1 },
+  // AMD FSR Yükseltme 4.1 (sürücüyle): RX 6000 ve RX 7000 serisi, Ryzen AI Max ve AI 9 işlemciler (Adrenalin 26.10.1 sürüm
+  // notları ve AMD'nin desteklenen oyunlar sayfası). Diğer dahili birimler (780M, 680M…) bu listede yok.
+  RDNA35: { vendor: 'amd', label: 'RDNA 3.5', fsrML: 'driver', afmf: true, antiLag2: true, hyprRx: true, rsr: true, rt: 2 },
+  RDNA3i: { vendor: 'amd', label: 'RDNA 3', afmf: true, antiLag2: true, hyprRx: true, rsr: true, rt: 2 },
+  RDNA2i: { vendor: 'amd', label: 'RDNA 2', afmf: true, antiLag2: true, rsr: true, rt: 1 },
+  RDNA2: { vendor: 'amd', label: 'RDNA 2', fsrML: 'driver', afmf: true, antiLag2: true, rsr: true, rt: 1 },
   RDNA1: { vendor: 'amd', label: 'RDNA 1', antiLag2: true, rsr: true, rt: 0 },
   GCN: { vendor: 'amd', label: 'GCN / Vega', rt: 0 },
   Blackwell: { vendor: 'nvidia', label: 'Blackwell (RTX 50)', dlss: true, dlssFG: true, mfg: 6, dynamicMfg: true, smoothMotion: true, reflex: true, rtxHdr: true, fp8: true, rt: 3 },
@@ -26,15 +31,15 @@ const ARCH = {
 const MODELS = [
   // AMD RDNA 4
   [/RX\s*9070\s*XT/i, 'RDNA4', 100], [/RX\s*9070\s*GRE/i, 'RDNA4', 80], [/RX\s*9070/i, 'RDNA4', 90],
-  [/RX\s*9060\s*XT/i, 'RDNA4', 58], [/RX\s*9060/i, 'RDNA4', 48], [/AI\s*PRO\s*R9700/i, 'RDNA4', 92],
+  [/RX\s*9060\s*XT/i, 'RDNA4', 58], [/RX\s*9060/i, 'RDNA4', 48], [/RX\s*9050/i, 'RDNA4', 34], [/AI\s*PRO\s*R9700/i, 'RDNA4', 92],
   // AMD RDNA 3
   [/RX\s*7900\s*XTX/i, 'RDNA3', 104], [/RX\s*7900\s*XT/i, 'RDNA3', 90], [/RX\s*7900\s*GRE/i, 'RDNA3', 78], [/RX\s*7800\s*XT/i, 'RDNA3', 72],
   [/RX\s*7700\s*XT/i, 'RDNA3', 60], [/RX\s*7700/i, 'RDNA3', 55], [/RX\s*7650\s*GRE/i, 'RDNA3', 42], [/RX\s*7600\s*XT/i, 'RDNA3', 40], [/RX\s*7600/i, 'RDNA3', 37],
-  [/Radeon\s*8060S/i, 'RDNA3', 38], [/Radeon\s*8050S/i, 'RDNA3', 30], [/Radeon\s*890M/i, 'RDNA3', 14], [/Radeon\s*880M/i, 'RDNA3', 12], [/Radeon\s*780M/i, 'RDNA3', 11], [/Radeon\s*760M/i, 'RDNA3', 9], [/Radeon\s*740M/i, 'RDNA3', 6],
+  [/Radeon\s*8060S/i, 'RDNA35', 38], [/Radeon\s*8050S/i, 'RDNA35', 30], [/Radeon\s*890M/i, 'RDNA35', 14], [/Radeon\s*880M/i, 'RDNA35', 12], [/Radeon\s*780M/i, 'RDNA3i', 11], [/Radeon\s*760M/i, 'RDNA3i', 9], [/Radeon\s*740M/i, 'RDNA3i', 6],
   // AMD RDNA 2
   [/RX\s*6950\s*XT/i, 'RDNA2', 70], [/RX\s*6900\s*XT/i, 'RDNA2', 66], [/RX\s*6800\s*XT/i, 'RDNA2', 63], [/RX\s*6800/i, 'RDNA2', 55], [/RX\s*6750\s*XT/i, 'RDNA2', 48],
   [/RX\s*6750\s*GRE/i, 'RDNA2', 42], [/RX\s*6700\s*XT/i, 'RDNA2', 45], [/RX\s*6700/i, 'RDNA2', 40], [/RX\s*6650\s*XT/i, 'RDNA2', 37], [/RX\s*6600\s*XT/i, 'RDNA2', 35],
-  [/RX\s*6600/i, 'RDNA2', 31], [/RX\s*6500/i, 'RDNA2', 17], [/RX\s*6400/i, 'RDNA2', 13], [/Radeon\s*680M/i, 'RDNA2', 8], [/Radeon\s*660M/i, 'RDNA2', 6],
+  [/RX\s*6600/i, 'RDNA2', 31], [/RX\s*6500/i, 'RDNA2', 17], [/RX\s*6400/i, 'RDNA2', 13], [/Radeon\s*680M/i, 'RDNA2i', 8], [/Radeon\s*660M/i, 'RDNA2i', 6],
   // AMD RDNA 1 ve öncesi
   [/RX\s*5700\s*XT/i, 'RDNA1', 36], [/RX\s*5700/i, 'RDNA1', 32], [/RX\s*5600/i, 'RDNA1', 27], [/RX\s*5500/i, 'RDNA1', 18],
   [/Radeon\s*VII/i, 'GCN', 34], [/Vega\s*64/i, 'GCN', 27], [/Vega\s*56/i, 'GCN', 24], [/RX\s*590/i, 'GCN', 18], [/RX\s*580/i, 'GCN', 17], [/RX\s*570/i, 'GCN', 14], [/RX\s*480/i, 'GCN', 16], [/RX\s*470/i, 'GCN', 13],
@@ -67,7 +72,9 @@ function vendorOf(name, pnp) {
   return 'other';
 }
 
-function lookup(name, pnp, vramBytes) {
+// Windows bazı adları "AMD Radeon(TM) 780M Graphics" biçiminde verir; eşleştirmede (TM) ve (R) atılır.
+function lookup(rawName, pnp, vramBytes) {
+  const name = String(rawName || '').replace(/\((TM|R)\)/gi, ' ');
   const vendor = vendorOf(name, pnp);
   let arch = null, score = null, known = false;
   for (const [re, a, s] of MODELS) {
@@ -77,7 +84,7 @@ function lookup(name, pnp, vramBytes) {
   if (!known) {
     // Bilinmeyen model: üretici ve bellek miktarından kaba tahmin.
     const gb = vramBytes ? vramBytes / 2 ** 30 : 0;
-    if (vendor === 'amd') { arch = /Radeon\(TM\)\s*Graphics|Radeon Graphics/i.test(name) ? 'RDNA2' : 'RDNA3'; score = gb >= 1 ? Math.min(60, gb * 4) : 6; }
+    if (vendor === 'amd') { arch = /Radeon\s*Graphics/i.test(name) ? 'RDNA2i' : 'RDNA3'; score = gb >= 1 ? Math.min(60, gb * 4) : 6; }
     else if (vendor === 'nvidia') { arch = /RTX/i.test(name) ? 'Ampere' : 'Pascal'; score = Math.min(60, Math.max(10, gb * 5)); }
     else if (vendor === 'intel') { arch = 'XeLP'; score = 4; }
     else if (vendor === 'apple') { arch = 'Apple'; score = 11; }

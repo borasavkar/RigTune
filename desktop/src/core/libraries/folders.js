@@ -5,8 +5,12 @@ const path = require('path');
 const { exists, isDir, readText, readJson } = require('../util');
 const { readGameConfig } = require('./stores');
 
-const SKIP_EXE = /^(unins\d*|setup|install(er)?|vc_?redist.*|dxsetup|dxwebsetup|crashreport.*|crashreportclient|unitycrashhandler(32|64)?|ue[45]prereqsetup.*|uninstall.*|crashpad_handler|easyanticheat.*|be(service|launcher).*(_x64)?|quicksfv|language\.changer|notification_helper|gamingrepair|.*(redist|helper|updater|patcher|reporter|launcherhelper)\w*)\.exe$/i;
+const SKIP_EXE = /^(unins\d*|setup|install(er)?|vc_?redist.*|dxsetup|dxwebsetup|crashreport.*|crashreportclient|unitycrashhandler(32|64)?|ue[45]prereqsetup.*|uninstall.*|crashpad_handler|easyanticheat.*|be(service|launcher).*(_x64)?|quicksfv|language\.changer|notification_helper|gamingrepair|gamelaunchhelper|.*(redist|helper|updater|patcher|reporter|launcherhelper)\w*)\.exe$/i;
 const SKIP_DIR = /^(_commonredist|redist|redistributables?|__installer|directx|vcredist|support|_redist|installers?|prereq(uisites)?|easyanticheat|battleye|gamingrepair)$/i;
+// Sürücü kökü (ör. D:\) eklendiğinde başlatıcı ve sistem klasörleri tek bir oyun sanılmaz; başlatıcıların oyunlarını kendi
+// tarayıcıları bulur. Yalnızca eklenen klasörün ilk düzeyine uygulanır (oyunların içinde de "Windows" adlı klasör olabilir).
+const SKIP_ROOT = /^(steamlibrary|steam|steamapps|xboxgames|windowsapps|wudownloadcache|deliveryoptimization|epic games|gog galaxy|ubisoft( game launcher)?|ea games|program files( \(x86\))?|programdata|windows|users|perflogs|recovery|system volume information|appdata|temp|tmp)$/i;
+const isDriveRoot = p => path.parse(path.resolve(p)).root.toLowerCase() === path.resolve(p).toLowerCase();
 
 // Önce klasörün kendi dosyaları, sonra alt klasörler: büyük doku/gölgelendirici klasörleri (ör. King Arthur: Legion IX'teki
 // BinaryShaders) tarama bütçesini bitirmeden ana dizindeki exe bulunur (22 Ekim 2026'da bu yüzden kaçırılan oyun vardı).
@@ -48,20 +52,20 @@ function describeFolder(dir) {
 }
 
 // Bir klasör ya doğrudan oyundur (içinde çalıştırılabilir var) ya da oyun klasörlerinin üst klasörüdür.
-function scanFolder(root) {
+function scanFolder(root, atDriveRoot = isDriveRoot(root)) {
   const games = [];
   if (!isDir(root)) return games;
   let top = [];
   try { top = fs.readdirSync(root, { withFileTypes: true }); } catch { return games; }
   const directExe = top.some(e => e.isFile() && /\.exe$/i.test(e.name) && !SKIP_EXE.test(e.name));
   const markers = top.some(e => /^(MicrosoftGame\.config|steam_appid\.txt|goggame-\d+\.info)$/i.test(e.name) || (e.isDirectory() && /^(Engine|Binaries)$/i.test(e.name)));
-  if (directExe || markers) {
+  if (!atDriveRoot && (directExe || markers)) {
     const d = describeFolder(root);
     if (d) games.push({ ...d, installDir: root });
     return games;
   }
   for (const e of top) {
-    if (!e.isDirectory() || SKIP_DIR.test(e.name) || e.name.startsWith('.') || e.name.startsWith('$')) continue;
+    if (!e.isDirectory() || SKIP_DIR.test(e.name) || (atDriveRoot && SKIP_ROOT.test(e.name)) || e.name.startsWith('.') || e.name.startsWith('$')) continue;
     const dir = path.join(root, e.name);
     const d = describeFolder(dir);
     if (d) games.push({ ...d, installDir: dir });

@@ -41,10 +41,11 @@ function ingame(g, c, L, need, pick, over, hw) {
   else if (rt === 0) rtv = [off, 'off', t('ingame.rt.none')];
   else if (rk) rtv = [off, 'off', t('ingame.rt.rk')];
   else if (L >= 3) rtv = [t('ingame.rt.offLowV'), 'warn', t('ingame.rt.heavy')];
-  else if (rt >= 3) rtv = [L <= 1 ? t('ingame.rt.highV') : t('ingame.rt.midV'), 'on', t('ingame.rt.strong')];
+  else if (rt >= 3) rtv = [L <= 1 ? t('ingame.rt.highV') : t('ingame.rt.midV'), 'on', g.rt === 1 ? t('ingame.rt.strongNoPt') : t('ingame.rt.strong')];
   else if (rt === 2) rtv = [L <= 1 ? t('ingame.rt.midV') : t('ingame.rt.lowV'), 'set', t('ingame.rt.medium')];
   else rtv = [t('ingame.rt.offLowV'), 'off', t('ingame.rt.weak')];
-  add('rt', rtv[0], rtv[1], rtv[2]);
+  // Işın izlemesi olmadığı bilinen oyunda (rt: 0) satır gösterilmez; olmayan ayar önerilmez.
+  if (g.rt !== 0) add('rt', rtv[0], rtv[1], rtv[2]);
 
   add('up', pick.up[0], pick.up[1], pick.up[2]);
   const fg = pick.fg;

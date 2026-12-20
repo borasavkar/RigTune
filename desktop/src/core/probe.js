@@ -18,7 +18,7 @@ const FILES = {
   'amd_fidelityfx_dx12.dll': { fsr: 'fsr31', ver: 'fsr' },
   'amd_fidelityfx_vk.dll': { fsr: 'fsr31', ver: 'fsr' },
   'amd_fidelityfx_loader_dx12.dll': { fsr: 'fsr31', ffxSdk2: true, ver: 'fsr' },
-  'amd_fidelityfx_upscaler_dx12.dll': { fsr: 'fsr31', ffxSdk2: true },
+  'amd_fidelityfx_upscaler_dx12.dll': { fsr: 'fsr31', ffxSdk2: true, ffxSdk2Up: true },
   'amd_fidelityfx_framegeneration_dx12.dll': { fsrFG: true, ffxSdk2: true },
   'ffx_fsr2_api_x64.dll': { fsr: 'fsr2' },
   'ffx_fsr2_api_dx12_x64.dll': { fsr: 'fsr2' },
@@ -44,7 +44,10 @@ const FILES = {
   're_chunk_000.pak': { engine: 'RE Engine' },
   'x64a.rpf': { engine: 'RAGE' },
   'common.rpf': { engine: 'RAGE' },
-  'talewords.mountandblade.dll': { engine: 'TaleWorlds' },
+  'appdata0_update.rpf': { engine: 'RAGE' },
+  'shaders_x64.rpf': { engine: 'RAGE' },
+  'taleworlds.mountandblade.dll': { engine: 'TaleWorlds' },
+  'osiris.dll': { engine: 'Divinity Engine' },
 };
 const DIRS = {
   easyanticheat: { ac: 'Easy Anti-Cheat' },
@@ -57,16 +60,16 @@ const EXT = [
   [/\.forge$/i, { engine: 'Anvil' }],
   [/\.vpk$/i, { engine: 'Source' }],
   [/\.ba2$/i, { engine: 'Creation Engine' }],
-  [/\.pck$/i, { engine: 'Godot' }],
+  [/\.w3strings$/i, { engine: 'REDengine' }],
   [/-win64-shipping\.exe$/i, { engine: 'Unreal Engine', ver: 'unreal' }],
   [/-wingdk-shipping\.exe$/i, { engine: 'Unreal Engine', ver: 'unreal' }],
 ];
 const SKIP = /^(__installer|_commonredist|redist|directx|vcredist|movies|videos|shadercache|crashreport|logs|saves?|screenshots|\$recycle\.bin)$/i;
 // Oyunun kendisi olmayan exe dosyaları (kurulum, kaldırma, hata bildirimi, hile koruması servisi). Açık oyunu süreç adından
 // tanımak için toplanan exe listesine girmez.
-const NOT_GAME_EXE = /^(unins\d*|uninstall\w*|setup\w*|install\w*|vc_?redist\S*|dxsetup|dxwebsetup|crashreport\w*|crashpad_handler|crashsender\w*|unitycrashhandler(32|64)?|easyanticheat\S*|beservice\S*|eaanticheat\S*|ue4prereqsetup\S*|ueprereqsetup\S*|dotnet\S*|touchup|cleanup|quicksfv|cefsharp\S*|unrealcefsubprocess|epiconlineservices\S*)\.exe$/i;
-// Önbellekteki eski incelemeler bu sürümden eskiyse oyun yeniden incelenir (2: exe listesi eklendi).
-const PROBE_V = 2;
+const NOT_GAME_EXE = /^(unins\d*|uninstall\w*|setup\w*|install\w*|vc_?redist\S*|dxsetup|dxwebsetup|crashreport\w*|crashpad_handler|crashsender\w*|unitycrashhandler(32|64)?|easyanticheat\S*|beservice\S*|eaanticheat\S*|ue4prereqsetup\S*|ueprereqsetup\S*|dotnet\S*|touchup|cleanup|quicksfv|cefsharp\S*|unrealcefsubprocess|epiconlineservices\S*|gamelaunchhelper)\.exe$/i;
+// Önbellekteki eski incelemeler bu sürümden eskiyse oyun yeniden incelenir (2: exe listesi; 3: motor tespiti düzeltildi).
+const PROBE_V = 3;
 
 // PE dosyasının kaynak bölümünden VS_FIXEDFILEINFO okur.
 async function peVersion(file) {
@@ -95,11 +98,24 @@ async function peVersion(file) {
   } catch { return null; } finally { if (fh) await fh.close().catch(() => {}); }
 }
 
-function apply(res, sig, full, versions) {
+// .pck uzantısını Wwise ses bankaları da kullanır (ör. Age of Empires II DE); Godot paketi "GDPC" ile başlar.
+async function isGodotPck(file) {
+  let fh;
+  try {
+    fh = await fsp.open(file, 'r');
+    const b = Buffer.alloc(4);
+    const { bytesRead } = await fh.read(b, 0, 4, 0);
+    return bytesRead === 4 && b.toString('latin1') === 'GDPC';
+  } catch { return false; } finally { if (fh) await fh.close().catch(() => {}); }
+}
+
+// Motor, oyun klasörünün en sığ yerindeki işaretten seçilir: alt klasördeki yardımcı bir program (ör. Bannerlord'un
+// Unity ile yazılmış başlatıcısı) oyunun motoru sanılmasın.
+function apply(res, sig, full, versions, depth, at) {
   for (const [k, v] of Object.entries(sig)) {
     if (k === 'ver') { if (!versions[v]) versions[v] = full; continue; }
     if (k === 'ac') { if (!res.antiCheat.includes(v)) res.antiCheat.push(v); continue; }
-    if (k === 'engine') { if (!res.engine) res.engine = v; continue; }
+    if (k === 'engine') { if (!res.engine || depth < at.engine) { res.engine = v; at.engine = depth; } continue; }
     if (k === 'fsr') { const order = ['fsr2', 'fsr3', 'fsr31']; if (!res.fsr || order.indexOf(v) > order.indexOf(res.fsr)) res.fsr = v; continue; }
     res[k] = v;
   }
@@ -108,6 +124,8 @@ function apply(res, sig, full, versions) {
 async function probeGame(dir, { maxEntries = 60000, maxDepth = 7 } = {}) {
   const res = { antiCheat: [], engine: null, fsr: null, scanned: 0, truncated: false, files: [], exes: [] };
   const versions = {};
+  const at = { engine: Infinity };
+  const pcks = [];
   const stack = [[dir, 0]];
   let unrealMarker = false;
   while (stack.length) {
@@ -119,7 +137,7 @@ async function probeGame(dir, { maxEntries = 60000, maxDepth = 7 } = {}) {
       const low = e.name.toLowerCase();
       const full = path.join(d, e.name);
       if (e.isDirectory()) {
-        if (DIRS[low]) apply(res, DIRS[low], full, versions);
+        if (DIRS[low]) apply(res, DIRS[low], full, versions, depth, at);
         // Başka motorlarda da "Engine" klasörü olabilir; Unreal için içinde Binaries/Plugins aranır.
         if (low === 'engine' && depth <= 1 && ['Binaries', 'Plugins'].some(s => fs.existsSync(path.join(full, s)))) unrealMarker = true;
         if (low === 'paks' && /content$/i.test(d)) unrealMarker = true;
@@ -127,12 +145,14 @@ async function probeGame(dir, { maxEntries = 60000, maxDepth = 7 } = {}) {
         continue;
       }
       if (low.endsWith('.exe') && depth <= 5 && res.exes.length < 40 && !NOT_GAME_EXE.test(low)) res.exes.push(path.relative(dir, full));
+      if (low.endsWith('.pck') && depth <= 2 && pcks.length < 4) pcks.push(full);
       const sig = FILES[low];
-      if (sig) { apply(res, sig, full, versions); res.files.push(path.relative(dir, full)); continue; }
-      for (const [re, s] of EXT) if (re.test(low)) { apply(res, s, full, versions); break; }
+      if (sig) { apply(res, sig, full, versions, depth, at); res.files.push(path.relative(dir, full)); continue; }
+      for (const [re, s] of EXT) if (re.test(low)) { apply(res, s, full, versions, depth, at); break; }
     }
     if (res.truncated) break;
   }
+  if (!res.engine) for (const f of pcks) if (await isGodotPck(f)) { res.engine = 'Godot'; break; }
   if (!res.engine && unrealMarker) res.engine = 'Unreal Engine';
   // Sürümler
   const v = {};
@@ -141,8 +161,12 @@ async function probeGame(dir, { maxEntries = 60000, maxDepth = 7 } = {}) {
   if (v.dlssFG) res.dlssFGVersion = v.dlssFG.file;
   if (v.xess) res.xessVersion = v.xess.file;
   if (v.fsr) res.fsrFileVersion = v.fsr.file;
-  if (v.unity) { const m = /^(\d{4})\.(\d+)/.exec(v.unity.file); if (m) res.engine = `Unity ${m[1]}.${m[2]}`; }
-  if (v.unreal) {
+  // Unity 6, dosya sürümünü 6000.x olarak yazar (6000.2 = Unity 6.2).
+  if (v.unity && res.engine === 'Unity') {
+    const m = /^(\d{4})\.(\d+)/.exec(v.unity.file);
+    if (m) res.engine = +m[1] >= 6000 ? `Unity ${+m[1] - 5994}.${m[2]}` : `Unity ${m[1]}.${m[2]}`;
+  }
+  if (v.unreal && res.engine === 'Unreal Engine') {
     const m = /^([45])\.(\d+)\./.exec(v.unreal.product) || /^([45])\.(\d+)\./.exec(v.unreal.file);
     if (m) res.engine = `Unreal Engine ${m[1]}.${m[2]}`;
   }
@@ -166,17 +190,18 @@ async function probeAll(games, cache, { concurrency = 3, maxAgeMs = 14 * 864e5, 
     if (c && c.key === key && Date.now() - c.at < maxAgeMs) { out[g.id] = c; continue; }
     todo.push({ g, key });
   }
+  const total = todo.length;
   let done = 0;
   const worker = async () => {
     while (todo.length) {
       const { g, key } = todo.shift();
       try { out[g.id] = { ...(await probeGame(g.installDir)), key }; } catch (e) { out[g.id] = { error: e.message, key, at: Date.now() }; }
       done++;
-      if (onProgress) onProgress(done, done + todo.length, g.name);
+      if (onProgress) onProgress(done, total, g.name);
     }
   };
   await Promise.all(Array.from({ length: concurrency }, worker));
   return out;
 }
 
-module.exports = { probeGame, probeAll, peVersion };
+module.exports = { probeGame, probeAll, peVersion, isGodotPck, PROBE_V };

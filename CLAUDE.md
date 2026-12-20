@@ -17,11 +17,11 @@ RX 9070 XT için oyun bazlı AMD Adrenalin ayar önerileri veren, tek dosyalık 
 - İşlemci: Ryzen 5 9600X. Anakart: MSI X670E. Güç kaynağı: Enermax Revolution III 1000W.
 - Ekran kartı: Gigabyte RX 9070 XT Gaming OC, 16 GB (RDNA 4). Kullanıcının ilk AMD kartı.
 - İşletim sistemi: Windows 11. Bilgisayar adı: `9600x`.
-- Ana monitör (17 Ekim 2026'da EDID'den okundu): AOC CU34G2XP, 34", 3440×1440, DisplayPort, en fazla 180 Hz, FreeSync 2.1 aralığı 48–180 Hz, HDR10 (tepe yaklaşık 418 nit, HDR400 sınıfı), 10 bit. Windows'ta 144 Hz'de çalışıyordu ve HDR açıktı.
-- İkinci monitör: ASUS VW193D, 1440×900, 60 Hz, DVI.
+- Ana monitör (17 Ekim 2026'da EDID'den okundu; 20 Aralık 2026'da Windows'un ana monitörü hâlâ bu, 144 Hz'de): AOC CU34G2XP, 34", 3440×1440, DisplayPort, en fazla 180 Hz, FreeSync 2.1 aralığı 48–180 Hz, HDR10 (tepe yaklaşık 418 nit, HDR400 sınıfı), 10 bit. Windows'ta 144 Hz'de çalışıyordu ve HDR açıktı.
+- İkinci monitör (20 Aralık 2026): ASUS XG27ACSR, 2560×1440, 200 Hz.
 - Bellek: 2 × 16 GB DDR5, 6000 MT/s (EXPO açık).
 - Diskler (22 Ekim 2026'da uygulamayla okundu): C: NVMe SSD (sistem), D: SATA SSD, G: NVMe SSD, E: ve F: HDD. O gün yüklü oyunların hepsi SSD'lerdeydi.
-- AMD Software 26.10.1 (22 Ekim 2026'da güncellendi; önceki 26.8.1). Sürücü 32.0.32015.7029, sürücü tarihi 2026-10-18, iç sürüm 26.20.15.07.
+- AMD Software 26.12.1 (20 Aralık 2026'da okundu). 22 Ekim 2026'da 26.10.1 idi: Sürücü 32.0.32015.7029, sürücü tarihi 2026-10-18, iç sürüm 26.20.15.07.
 - Tek dosyalık sayfa (index.html) başlangıçta örnek olarak 1440p / 165 Hz / FreeSync açık gösterir; masaüstü uygulaması monitörü kendisi okur.
 
 ## Dosyalar
@@ -107,7 +107,7 @@ Steam dışı oyun klasörleri (henüz eklenmedi): `G:\Ubisoft`, `G:\XboxGames`,
 ## Araştırma bulguları ve kaynaklar
 
 - **Witcher 3 Remastered (29 Eylül 2026):** FSR 4, FSR kare üretimi, Anti-Lag 2 ve path tracing var. https://witcher3remastered.com/guides/pc-settings/ · https://www.driverscloud.com/en/news/2959/the-witcher-3-gets-an-xxl-remaster-path-tracing-dlss-45-and-fsr-4-on-the-menu
-- **Gothic 1 Remake:** Unreal Engine 5. AMD'nin listesinde FSR 3 olarak görünüyor; kullanıcılar FSR 3.1.4 olduğunu bildiriyor. Kullanıcılar FSR 4'ü OptiScaler ile ekliyor, bu da Adrenalin'in FSR 4 yükseltmesinin bu oyunda çalışmadığını düşündürüyor. Haziran yamasından sonra kare üretiminde sorun bildirildi. https://steamcommunity.com/app/1297900/discussions/2/564785190210398668/
+- **Gothic 1 Remake:** Unreal Engine 5. AMD'nin listesinde FSR 3 olarak görünüyor; kullanıcılar FSR 3.1.4 olduğunu bildiriyor. 20 Aralık 2026'da AMD'nin listesinde yıldızlı (FSR 3.1, sürücüyle FSR 4'e yükseltilir) olarak görünüyor. Haziran yamasından sonra kare üretiminde sorun bildirildi. https://steamcommunity.com/app/1297900/discussions/2/564785190210398668/
 - **NBA 2K26:** AMD listesinde FSR 3; hafif bir oyun.
 - **AoE III DE:** FSR 1.
 - **Bannerlord:** FSR yok, DirectX 11, işlemci sınırlı. https://checkfps.io/en/optimize-fps/mount-and-blade-ii-bannerlord
@@ -250,6 +250,18 @@ Bora'nın isteği: "mevcut ayarlarımı sana göndermek istemiyorum; RigTune sis
 - **Diğer oyunlar (`common.js`):** çoğu menüde bulunan 13 ayar, yük seviyesine, hedefe ve türe göre. Genel kuraldır, ölçüm değildir; listenin başında bu yazar.
 - **Adrenalin kapalı uyarısı:** FPS'i Adrenalin uygulaması (`RadeonSoftware.exe`) ölçer. `procs.js` zaten alınan süreç listesinden açık olup olmadığına bakar; kapalıysa Özet'te uyarı çıkar, oyun kapanınca (açılış başına bir kez) bildirim gösterilir. Oyun sırasında bildirim yok.
 
+### Kaynaklı oyun verisi ve algılama düzeltmeleri (0.1.20, 20 Aralık 2026)
+
+Yerel `yarim-15-aralik` dalındaki (15 Aralık'tan kalan, kaynağı bilinmeyen) değişiklikler tek tek incelendi; yalnızca kaynağı ya da bu bilgisayarda kanıtı olanlar alındı. Dal birleştirilmedi.
+
+- **Oyun verisi kaynakları:** AMD "Supported Games" sayfası (tablonun verisi `download.amd.com/json/gaming_tech_supported_games.json`; "Yes" yerleşik → `fsr4`, "Yes*" FSR 3.1 + sürücü → `fsr31`, ayrıca Anti-Lag 2 listesi) ve NVIDIA'nın RTX oyun listesi (DLSS, kare üretimi, Ray Reconstruction, ışın izleme). Sayfalar yalnızca tarayıcıda tam açılıyor. Steam numaraları mağazadan doğrulandı. 9 oyun eklendi; tür ve yük mağaza sınıflandırmasından.
+- **`rt` alanı:** 0 (yok, satır gösterilmez) · 1 · 'pt' · 'zorunlu'.
+- **FSR Yükseltme 4.1 desteği:** RX 6000 ve 7000, Ryzen AI Max ve AI 9 (26.10.1 sürüm notları). Mimariler `RDNA35`, `RDNA3i`, `RDNA2i` bunun için ayrıldı.
+- **Otomatik monitör** artık Windows'un ana monitörü (önceden en yüksek yenileme hızlı olan). Nedeni: oyunlar ana monitörde açılır; BG3, RDR2 ve Gothic'in ayar dosyalarında 3440×1440 yazıyordu, uygulama ise 2560×1440 · 200 Hz'e göre öneriyordu. Ayarlar > Oyun monitörü ile değiştirilir.
+- **Motor tespiti:** Wwise `.pck` dosyası Godot sanılmıyor (GDPC başlığı aranır), en sığ klasördeki işaret kazanır (Bannerlord TaleWorlds), Unity 6000.x "Unity 6.x" yazılır, RAGE, REDengine ve Divinity Engine eklendi. `PROBE_V = 3`.
+- **Kütüphane:** Playnite'ta kalan ama klasörü silinmiş oyunlar listelenmez (sürücü takılı değilse kalır); sürücü kökü eklenince sistem ve başlatıcı klasörleri oyun sanılmaz; mağazada adla arama ilgisiz oyunu almaz (`META_V = 3`).
+- **Alınmayanlar ve nedeni:** VRAM ihtiyacı tablosu, çözünürlük için 0,75 üssü ve Dengeli/Performans kademesi (kaynaksız sayılar); `FsrOvr_WListed` tablosuna göre "desteklenmiyor" demek (yanlış: Gothic 1 Remake ve Hogwarts Legacy AMD'nin listesinde var, bu tabloda yok); `Dlg_BListed` ile Gecikme Önleme'yi engelli saymak (Black Myth: Wukong; arayüzde doğrulanmadı); BG3 ve Cyberpunk ayar dosyası çözücüleri (BG3'ün gerçek dosyasında o anahtarlar yok, Cyberpunk yüklü değil); en az sürücü sürümünü 26.11.2'ye çıkarmak; `index.html` metinleri.
+
 ### Eski sayfadan taşınırken değişen kurallar
 
 - FSR 4 yükseltmesinin adı Adrenalin'de artık "AMD FSR Upscaling". RX 9000'de ML kare üretimi için "AMD FSR Frame Generation" satırı eklendi (oyunda FSR 3.1.4+ gerekir).
@@ -266,13 +278,13 @@ Bora'nın isteği: "mevcut ayarlarımı sana göndermek istemiyorum; RigTune sis
 1. ~~Monitörün gerçek modelini ve yenileme hızını öğren~~ (masaüstü uygulaması EDID'den okuyor).
 2. ~~Steam kütüphanesini otomatik oku~~ (masaüstü uygulamasında yapıldı).
 3. Xbox oyunları otomatik bulunuyor. Ubisoft klasöründeki üç Assassin's Creed klasöründe yalnızca `logs` var, yani yüklü değiller. Indiana Jones (`G:\The Great Circle`) için uygulamada Ayarlar > Oyun klasörleri > Klasör ekle gerekiyor.
-4. Gothic 1 Remake'te Adrenalin'in FSR Upscaling anahtarının çıkıp çıkmadığını oyunda kontrol et; `gamedb.js` içindeki `f` alanını buna göre güncelle. (Oyun dosyası FSR 3.1.4: `amd_fidelityfx_dx12.dll` 1.0.1.41314.)
+4. ~~Gothic 1 Remake'te Adrenalin'in FSR Upscaling anahtarı~~ (20 Aralık 2026: AMD'nin yükseltme listesinde; `f: 'fsr31'` yapıldı). (Oyun dosyası FSR 3.1.4: `amd_fidelityfx_dx12.dll` 1.0.1.41314.)
 5. Masaüstü uygulamasını macOS ve Linux'ta dene.
 6. ~~İstenirse arayüze İngilizce dil desteği ekle~~ (17 Ekim 2026'da yapıldı; bkz. Dil desteği).
 7. ~~Genel ve oyuna özel RSR ile AFMF'nin yeri~~ (22 Ekim 2026'da bulundu; gmdb.blb). Yeni bir Adrenalin ayarının yeri gerekirse yöntem: anlık görüntü al (kayıt defteri `/s`, User.blb, GExDb, gmdb), Adrenalin'de tek ayarı değiştir, farkı bul, geri al. Komutları korumasız çalıştır (bkz. bellek notu). Bora'nın onayı olmadan ayar değiştirilmez.
 8. ~~GitHub deposu~~ (22 Ekim 2026'da açıldı ve herkese açık yapıldı; öncesinde kişisel bilgi taraması yapıldı, sorun çıkmadı).
 9. ~~Playnite eklentisinin 1.1 sürümünü kur~~ (22 Ekim 2026'da kuruldu).
 10. İşlemci için sayısal oyun sınıfı (gpudb'deki gibi puan) ancak kaynağı gösterilebilen bir karşılaştırma tablosuyla eklenir; "işlemci ekran kartını sınırlıyor" kontrolü de bir eşik ister. İkisi de Bora'nın onayı ve kaynağı olmadan yapılmaz.
-11. Oyun klasörü incelemesinde motor yanlış çıkabiliyor: Age of Empires II DE "Godot", Bannerlord "Unity 2021.3" olarak görünüyor (22 Ekim 2026). `probe.js` motor tespiti gözden geçirilmeli.
-12. Steam mağazasında adla arama yanlış oyunu bulabiliyor: Epic'teki RAVEN2, "Mystery Solitaire. The Black Raven 2" ile eşleşti. Tür, yük ve bellek notu bu yanlış bilgiden üretilir; adla eşleşmenin doğrulanması gerekir.
+11. ~~Oyun klasörü incelemesinde motor yanlış çıkabiliyor~~ (0.1.20'de düzeltildi).
+12. ~~Steam mağazasında adla arama yanlış oyunu bulabiliyor~~ (0.1.20'de ad doğrulaması eklendi).
 13. Oyun ayar dosyalarında doğrulanmayan değerlerin anlamını bul (Witcher 3 çözüldü, 0.1.19; Baldur's Gate 3 `graphicSettings.lsx`; RDR2'de `windowed` ve `fsr2Index`in diğer değerleri; Gothic 1 Remake `UpscalingMethod`). Yöntem Adrenalin'deki gibi: oyunda tek ayarı değiştir, dosyanın önceki ve sonraki hâlini karşılaştır. Bora yapar ya da onay verir; tahminle eşlenmez.

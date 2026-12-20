@@ -76,10 +76,18 @@ function candidates(hints, sys, settings) {
   return [...new Set(c)].map(d => path.join(d, 'library', 'games.db')).filter(exists);
 }
 
+// Sürücü takılı olduğu hâlde oyunun klasörü yoksa oyun kaldırılmıştır; Playnite listesi henüz yenilenmemiş olabilir.
+// Sürücünün kendisi takılı değilse (ör. harici disk) oyun "erişilemiyor" olarak listede kalır.
+function removed(dir) {
+  if (isDir(dir)) return false;
+  const root = path.parse(dir).root;
+  return !!root && isDir(root);
+}
+
 function scanPlaynite(hints, sys, settings) {
   const exp = readJson(exportFile(hints));
   if (exp && Array.isArray(exp.games)) {
-    return exp.games.filter(g => g && g.name && g.installDir && !g.hidden).map(g => ({
+    return exp.games.filter(g => g && g.name && g.installDir && !g.hidden && !removed(g.installDir)).map(g => ({
       id: `playnite:${g.id}`, source: 'playnite', name: g.name, installDir: g.installDir, accessible: isDir(g.installDir),
       lastPlayed: g.lastActivity || null, playniteSource: g.source || null,
     }));
@@ -91,6 +99,7 @@ function scanPlaynite(hints, sys, settings) {
     for (const g of docs) {
       // Playnite yolları {PlayniteDir} gibi değişkenler içerebilir.
       const dir = String(g.InstallDirectory).replace(/\{PlayniteDir\}/gi, path.dirname(path.dirname(db)));
+      if (removed(dir)) continue;
       games.push({ id: `playnite:${g.GameId || g.Name}`, source: 'playnite', name: g.Name, installDir: dir, accessible: isDir(dir), lastPlayed: null });
     }
   }
